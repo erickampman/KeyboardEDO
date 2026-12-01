@@ -98,8 +98,8 @@ KeyLook keyLook(const Key& key, const Tuning& tuning, LayoutKind kind, TileColor
             look.title = noteName(label, true);
             look.detail = std::to_string(mod(key.step, tuning.edo) + 1);
         }
-    } else if (key.shape == KeyShape::Diamond) {
-        // The diamond piano: black and white, the origin's note named with its
+    } else if (key.shape != KeyShape::Rectangle) {
+        // The diamond piano (diamonds or hexagons): black and white, the origin's note named with its
         // frequency (KeyEDO's EDOKeyView).
         look.fill = black ? grey(0.0f) : grey(1.0f);
         look.outline = {0.10f, 0.13f, 0.16f};   // dark slate: an edge on the background

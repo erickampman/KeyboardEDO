@@ -11,7 +11,6 @@ namespace kedo {
 
 namespace {
 
-const double kSqrt2 = std::sqrt(2.0);
 
 int floorDiv(int a, int b) { return a / b - ((a % b != 0) && ((a < 0) != (b < 0))); }
 int ceilDiv(int a, int b) { return -floorDiv(-a, b); }
@@ -36,10 +35,32 @@ Rect Rect::unite(const Rect& r) const {
     return {l, t, std::max(right(), r.right()) - l, std::max(bottom(), r.bottom()) - t};
 }
 
+double standardHalfWidth(KeyShape shape) { return shape == KeyShape::HexFlat ? kHexRadius : kHalfDiag; }
+double standardHalfHeight(KeyShape shape) { return shape == KeyShape::HexPointy ? kHexRadius : kHalfDiag; }
+
 bool Key::contains(Point p) const {
     const double dx = std::abs(p.x - center.x), dy = std::abs(p.y - center.y);
-    if (shape == KeyShape::Diamond) return dx + dy <= halfWidth;
+    if (halfWidth <= 0 || halfHeight <= 0) return false;
+    switch (shape) {
+    case KeyShape::Diamond: return dx / halfWidth + dy / halfHeight <= 1;
+    case KeyShape::HexPointy: return dx <= halfWidth && dy <= halfHeight * (1 - dx / (2 * halfWidth));
+    case KeyShape::HexFlat: return dy <= halfHeight && dx <= halfWidth * (1 - dy / (2 * halfHeight));
+    case KeyShape::Rectangle: break;
+    }
     return dx <= halfWidth && dy <= halfHeight;
+}
+
+std::vector<Point> Key::outline() const {
+    const double x = center.x, y = center.y, w = halfWidth, h = halfHeight;
+    switch (shape) {
+    case KeyShape::Diamond: return {{x, y - h}, {x + w, y}, {x, y + h}, {x - w, y}};
+    case KeyShape::HexPointy:
+        return {{x, y - h}, {x + w, y - h / 2}, {x + w, y + h / 2}, {x, y + h}, {x - w, y + h / 2}, {x - w, y - h / 2}};
+    case KeyShape::HexFlat:
+        return {{x - w / 2, y - h}, {x + w / 2, y - h}, {x + w, y}, {x + w / 2, y + h}, {x - w / 2, y + h}, {x - w, y}};
+    case KeyShape::Rectangle: break;
+    }
+    return {{x - w, y - h}, {x + w, y - h}, {x + w, y + h}, {x - w, y + h}};
 }
 
 // --- PianoLayout ----------------------------------------------------------------
@@ -113,8 +134,15 @@ std::optional<Key> PianoLayout::keyForStep(int step) const {
 
 // --- DiamondLayout ----------------------------------------------------------------
 
-DiamondLayout::DiamondLayout(const Tuning& tuning, DiamondColumns placing) {
-    const double h = kKeySize * kSqrt2 / 2;   // half-diagonal
+DiamondLayout::DiamondLayout(const Tuning& tuning, DiamondColumns placing, TileShape tileShape) {
+    // Up a column a key's height (2h) either way; across, the next column is
+    // half a diamond or three quarters of a hexagon on, and E-F and B-C a
+    // whole key's width apart, touching at their corners.
+    const bool hex = tileShape == TileShape::Hexagon;
+    const KeyShape shape = hex ? KeyShape::HexFlat : KeyShape::Diamond;
+    const double h = kHalfDiag;                               // half height
+    const double hw = standardHalfWidth(shape);               // half width
+    const double step = hex ? 1.5 * kHexRadius : kHalfDiag;   // to the next column
 
     // Each step goes in the column of the 12-EDO semitone it falls in, or the
     // nearest. A step exactly on a semitone (24-EDO's even steps) starts that
@@ -127,15 +155,16 @@ DiamondLayout::DiamondLayout(const Tuning& tuning, DiamondColumns placing) {
     }
     if (columns.empty()) return;
 
-    // Columns advance by half a diamond, plus half again before F and C, so E-F
-    // and B-C touch corner to corner like adjacent white keys. Semitones with no
-    // step (EDOs under 12) keep their place, so the piano's shape survives.
+    // Columns advance by `step`, and by a whole key's width before F and C, so
+    // E-F and B-C touch corner to corner like adjacent white keys. Semitones
+    // with no step (EDOs under 12) keep their place, so the piano's shape
+    // survives.
     const int lastColumn = columns.rbegin()->first;
-    double x = h;
+    double x = hw;
     double maxTop = 0;   // highest point above the baseline
     for (int col = 0; col <= lastColumn; ++col) {
         const int pc = (tuning.originPitchClass + col) % 12;
-        if (col > 0) x += (pc == 5 || pc == 0) ? 2 * h : h;
+        if (col > 0) x += (pc == 5 || pc == 0) ? 2 * hw : step;
         const bool black = isBlackPitchClass(pc);
         const auto it = columns.find(col);
         if (it == columns.end()) continue;
@@ -145,9 +174,10 @@ DiamondLayout::DiamondLayout(const Tuning& tuning, DiamondColumns placing) {
             k.note = tuning.note(k.step);
             k.playable = true;
             k.computerKey = zigzagKey(tuning, k.step);
-            k.shape = KeyShape::Diamond;
+            k.shape = shape;
             k.shade = black ? KeyShade::Black : KeyShade::White;
-            k.halfWidth = k.halfHeight = h;
+            k.halfWidth = hw;
+            k.halfHeight = h;
             k.col = col;
             k.row = i;
             const double up = (black ? h : 0) + i * 2 * h;   // centre above the baseline
@@ -158,7 +188,7 @@ DiamondLayout::DiamondLayout(const Tuning& tuning, DiamondColumns placing) {
     }
     // y down from the top of the tallest column.
     for (auto& k : keys_) k.center.y += maxTop;
-    bounds_ = {0, 0, x + h, maxTop + h};
+    bounds_ = {0, 0, x + hw, maxTop + h};
 }
 
 std::vector<Key> DiamondLayout::keysIn(const Rect& area) const {
@@ -182,10 +212,15 @@ std::optional<Key> DiamondLayout::keyForStep(int step) const {
 
 // --- TiledLayout ----------------------------------------------------------------
 
-TiledLayout::TiledLayout(const Tuning& tuning, const Generator& generator, int rows)
-    : tuning_(tuning), generator_(generator), rows_(std::max(1, rows)), lowest_(tuning.lowestStep()) {
+double TiledLayout::rowPitch(TileShape shape) { return shape == TileShape::Hexagon ? 1.5 * kHexRadius : kHalfDiag; }
+double TiledLayout::tileHalfHeight(TileShape shape) {
+    return shape == TileShape::Hexagon ? kHexRadius : kHalfDiag;
+}
+
+TiledLayout::TiledLayout(const Tuning& tuning, const Generator& generator, int rows, TileShape shape)
+    : tuning_(tuning), generator_(generator), rows_(std::max(1, rows)), shape_(shape), lowest_(tuning.lowestStep()) {
     generator_.right = std::max(1, generator_.right);
-    const double h = kKeySize * kSqrt2 / 2;
+    const double h = kHalfDiag, hh = tileHalfHeight(shape_);
     const int r1 = generator_.right, ur = generator_.upRight;
     // The keys shown run from lowest_ up; at EDOs other than 12, those below
     // the origin are among them, but grey.
@@ -194,7 +229,7 @@ TiledLayout::TiledLayout(const Tuning& tuning, const Generator& generator, int r
         const int hi = floorDiv(tuning_.lastStep() - lowest_ - row * ur, r1);
         if (lo > hi) continue;
         const Point a = center(lo, row), b = center(hi, row);
-        bounds_ = bounds_.unite({a.x - h, a.y - h, b.x - a.x + 2 * h, 2 * h});
+        bounds_ = bounds_.unite({a.x - h, a.y - hh, b.x - a.x + 2 * h, 2 * hh});
     }
     // Z on the origin note in octave 3: the leftmost such tile with three
     // rows above it and the digit row's first key playable, so the mapping
@@ -216,13 +251,14 @@ TiledLayout::TiledLayout(const Tuning& tuning, const Generator& generator, int r
     zRow_ = chosen ? chosen->second : 0;
 }
 
+// Across, half a tile a row (kHalfDiag is a hexagon's half width too); up,
+// a row's pitch. Row 0's centre is a pitch above the bottom, as KeyEDO's.
 Point TiledLayout::center(int col, int row) const {
-    const double h = kKeySize * kSqrt2 / 2;
-    return {(2 * col + row) * h, (rows_ - row) * h};
+    const double h = kHalfDiag, pitch = rowPitch(shape_);
+    return {(2 * col + row) * h, (rows_ - row) * pitch + (tileHalfHeight(shape_) - pitch)};
 }
 
 Key TiledLayout::keyAtLattice(int col, int row) const {
-    const double h = kKeySize * kSqrt2 / 2;
     Key k;
     k.step = lowest_ + col * generator_.right + row * generator_.upRight;
     k.note = tuning_.note(k.step);
@@ -232,21 +268,22 @@ Key TiledLayout::keyAtLattice(int col, int row) const {
         const auto& keys = computerKeyRow(r);
         if (const int i = col - zCol_ + r; i >= 0 && i < int(keys.size())) k.computerKey = keys[i];
     }
-    k.shape = KeyShape::Diamond;
+    k.shape = shape_ == TileShape::Hexagon ? KeyShape::HexPointy : KeyShape::Diamond;
     k.shade = KeyShade::White;
     k.center = center(col, row);
-    k.halfWidth = k.halfHeight = h;
+    k.halfWidth = kHalfDiag;
+    k.halfHeight = tileHalfHeight(shape_);
     k.col = col;
     k.row = row;
     return k;
 }
 
 std::vector<Key> TiledLayout::keysIn(const Rect& area) const {
-    const double h = kKeySize * kSqrt2 / 2;
+    const double h = kHalfDiag, hh = tileHalfHeight(shape_);
     std::vector<Key> out;
     for (int row = 0; row < rows_; ++row) {
         const double y = center(0, row).y;
-        if (y + h <= area.y || y - h >= area.bottom()) continue;
+        if (y + hh <= area.y || y - hh >= area.bottom()) continue;
         const int lo = int(std::ceil(((area.x - h) / h - row) / 2));
         const int hi = int(std::floor(((area.right() + h) / h - row) / 2));
         for (int col = lo; col <= hi; ++col) out.push_back(keyAtLattice(col, row));
@@ -255,13 +292,27 @@ std::vector<Key> TiledLayout::keysIn(const Rect& area) const {
 }
 
 std::optional<Key> TiledLayout::keyAt(Point p) const {
-    // In the lattice's own diagonal axes a tile is a unit square:
-    //   (x - yUp) / 2h = col,  (x + yUp) / 2h = col + row
-    // where yUp is the height above row 0's centre.
-    const double h = kKeySize * kSqrt2 / 2;
-    const double yUp = rows_ * h - p.y;
-    const int col = int(std::lround((p.x - yUp) / (2 * h)));
-    const int row = int(std::lround((p.x + yUp) / (2 * h))) - col;
+    const double h = kHalfDiag;
+    const double yUp = center(0, 0).y - p.y;   // the height above row 0's centre
+    int col, row;
+    if (shape_ == TileShape::Hexagon) {
+        // Pointy-top hexagons in axial coordinates (col, row): the fractional
+        // place, rounded as cube coordinates (col + row + s == 0), correcting
+        // the one that moved furthest.
+        const double r = yUp / rowPitch(shape_), q = (p.x / h - r) / 2, s = -q - r;
+        double rq = std::round(q), rr = std::round(r);
+        const double rs = std::round(s);
+        const double dq = std::abs(rq - q), dr = std::abs(rr - r), ds = std::abs(rs - s);
+        if (dq > dr && dq > ds) rq = -rr - rs;
+        else if (dr > ds) rr = -rq - rs;
+        col = int(rq);
+        row = int(rr);
+    } else {
+        // In the lattice's own diagonal axes a diamond is a unit square:
+        //   (x - yUp) / 2h = col,  (x + yUp) / 2h = col + row
+        col = int(std::lround((p.x - yUp) / (2 * h)));
+        row = int(std::lround((p.x + yUp) / (2 * h))) - col;
+    }
     if (row < 0 || row >= rows_) return std::nullopt;
     return keyAtLattice(col, row);
 }
@@ -277,8 +328,13 @@ std::optional<Key> TiledLayout::keyForStep(int step) const {
 
 // --- OctaveLayout --------------------------------------------------------------
 
-OctaveLayout::OctaveLayout(const Tuning& tuning) {
-    const double h = kKeySize * kSqrt2 / 2;   // half-diagonal
+OctaveLayout::OctaveLayout(const Tuning& tuning, TileShape tileShape) {
+    // Diamonds or flat-top hexagons: the same heights, columns half a
+    // diamond or three quarters of a hexagon apart.
+    const bool hex = tileShape == TileShape::Hexagon;
+    const KeyShape shape = hex ? KeyShape::HexFlat : KeyShape::Diamond;
+    const double h = kHalfDiag;   // half height
+    const double hw = standardHalfWidth(shape), step = hex ? 1.5 * kHexRadius : kHalfDiag;
     const int lowest = tuning.lowestStep(), edo = tuning.edo;
     columns_ = 2 * edo;
     // Levels enough for the first column to reach the last step; the columns
@@ -292,9 +348,10 @@ OctaveLayout::OctaveLayout(const Tuning& tuning) {
             k.step = lowest + col + edo * level;
             k.note = tuning.note(k.step);
             k.playable = tuning.isPlayable(k.step);
-            k.shape = KeyShape::Diamond;
+            k.shape = shape;
             k.shade = KeyShade::White;
-            k.halfWidth = k.halfHeight = h;
+            k.halfWidth = hw;
+            k.halfHeight = h;
             k.col = col;
             k.row = level;
             // The zigzag from the origin note in octave 3 (level 4, column 0)
@@ -304,11 +361,11 @@ OctaveLayout::OctaveLayout(const Tuning& tuning) {
                                                          i < int(computerKeyZigzag().size()))
                 k.computerKey = computerKeyZigzag()[i];
             const double up = (col % 2 ? 2 * h : h) + level * 2 * h;   // centre above the bottom
-            k.center = {h + col * h, top - up};
+            k.center = {hw + col * step, top - up};
             keys_.push_back(k);
         }
     }
-    bounds_ = {0, 0, (columns_ + 1) * h, top};
+    bounds_ = {0, 0, 2 * hw + (columns_ - 1) * step, top};
 }
 
 std::vector<Key> OctaveLayout::keysIn(const Rect& area) const {
@@ -340,12 +397,12 @@ std::unique_ptr<Layout> makeLayout(const LayoutConfig& config, const Tuning& tun
         // A preset index from another EDO may be out of range: use the first.
         const int i = config.generatorIndex;
         const auto& g = presets[i >= 0 && i < int(presets.size()) ? i : 0];
-        if (g.octaveColumns) return std::make_unique<OctaveLayout>(tuning);
-        return std::make_unique<TiledLayout>(tuning, g, config.tiledRows);
+        if (g.octaveColumns) return std::make_unique<OctaveLayout>(tuning, config.tileShape);
+        return std::make_unique<TiledLayout>(tuning, g, config.tiledRows, config.tileShape);
     }
     if (tuning.edo == 12)
         return std::make_unique<PianoLayout>(tuning, config.pianoLowest, config.pianoHighest);
-    return std::make_unique<DiamondLayout>(tuning, config.diamondColumns);
+    return std::make_unique<DiamondLayout>(tuning, config.diamondColumns, config.tileShape);
 }
 
 } // namespace kedo

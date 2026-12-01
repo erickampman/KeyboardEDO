@@ -27,7 +27,7 @@ struct KeyLook {
 };
 
 // The look of `key` from `kind`'s layout (Piano covers both the piano and the
-// diamonds; the key's shape tells them apart). `scale`: its place in the
+// diamond piano, of diamonds or hexagons; the key's shape tells them apart). `scale`: its place in the
 // performance bar's scale, tinting the piano's keys (only those, for now:
 // decisions.md, "Scale highlight").
 KeyLook keyLook(const Key& key, const Tuning& tuning, LayoutKind kind, TileColor tileColor,

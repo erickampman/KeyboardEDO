@@ -15,9 +15,14 @@
 // to keyAt().
 //
 // Units are points at zoom 1, y down, as KeyEDO's SwiftUI views: a diamond is a
-// 60-point square turned 45 degrees, a white piano key 36 x 180. The view
-// scales and scrolls; the layout never changes with zoom.
+// 60-point square turned 45 degrees, a white piano key 36 x 180. A hexagon is
+// as wide across its flats as a diamond is across (2 * kHalfDiag), so a
+// row's neighbours are as far apart in either shape. The view scales and
+// scrolls; the layout never changes with zoom.
 namespace kedo {
+
+inline constexpr double kHalfDiag  = 42.42640687119285;   // a 60-point diamond's half-diagonal: 30 * sqrt(2)
+inline constexpr double kHexRadius = 48.98979485566356;   // centre to corner: 2 * kHalfDiag / sqrt(3)
 
 struct Point {
     double x = 0;
@@ -37,7 +42,17 @@ struct Rect {
     Rect unite(const Rect& r) const;
 };
 
-enum class KeyShape { Rectangle, Diamond };
+// HexPointy has a corner at the top and bottom (the Tiled lattice's rows);
+// HexFlat has flats there (columns: the diamond piano, Octave columns).
+enum class KeyShape { Rectangle, Diamond, HexPointy, HexFlat };
+
+// The generated diamond layouts' key shape, a setting of the layout (Tiled,
+// and the Piano at any EDO but 12): diamonds, or hexagons oriented to suit.
+enum class TileShape { Diamond, Hexagon };
+
+// A key of `shape`'s standard half sizes (a Rectangle's: a diamond's).
+double standardHalfWidth(KeyShape shape);
+double standardHalfHeight(KeyShape shape);
 
 // The piano colouring. Tiled keys are all White; the view colours them by
 // note or octave (TileColor).
@@ -50,7 +65,7 @@ struct Key {
     KeyShape shape    = KeyShape::Rectangle;
     KeyShade shade    = KeyShade::White;
     Point    center;
-    double   halfWidth  = 0;      // a diamond's half-diagonals: halfWidth == halfHeight
+    double   halfWidth  = 0;      // a diamond's half-diagonals; a hexagon's half extents
     double   halfHeight = 0;
     int      col = 0;             // the layout's own coordinates: lattice (Tiled),
     int      row = 0;             // column and stack position (Diamond), white-key index (Piano),
@@ -67,6 +82,10 @@ struct Key {
         return {center.x - halfWidth, center.y - halfHeight, 2 * halfWidth, 2 * halfHeight};
     }
     bool contains(Point p) const;
+
+    // Its corners, clockwise from the top (from the top left for a
+    // rectangle): 4, or 6 for a hexagon.
+    std::vector<Point> outline() const;
 
     // Where in the key `p` is, from its top (0) to its bottom (1): strike
     // velocity is louder near the top, as KeyEDO.
@@ -131,7 +150,10 @@ class DiamondLayout final : public Layout {
 public:
     static constexpr double kKeySize = 60;     // the square's side
 
-    explicit DiamondLayout(const Tuning& tuning, DiamondColumns columns = DiamondColumns::Below);
+    // With TileShape::Hexagon each key is a flat-top hexagon: columns
+    // interlock edge to edge, and E-F and B-C touch corner to corner.
+    explicit DiamondLayout(const Tuning& tuning, DiamondColumns columns = DiamondColumns::Below,
+                           TileShape shape = TileShape::Diamond);
 
     Rect bounds() const override { return bounds_; }
     std::vector<Key> keysIn(const Rect& area) const override;
@@ -155,11 +177,19 @@ private:
 // KeyEDO alternated the shift between even and odd rows instead, so up-right
 // added upRight from an even row but right + upRight from an odd one, and
 // chord shapes changed with the row (docs/decisions.md, "Tiled lattice").
+//
+// With TileShape::Hexagon the same lattice is drawn as pointy-top hexagons:
+// the same x, rows 1.5 * kHexRadius apart instead of kHalfDiag, so a tile
+// shares an edge with its neighbours right and left as well.
 class TiledLayout final : public Layout {
 public:
     static constexpr double kKeySize = 60;
 
-    TiledLayout(const Tuning& tuning, const Generator& generator, int rows);
+    TiledLayout(const Tuning& tuning, const Generator& generator, int rows, TileShape shape = TileShape::Diamond);
+
+    // How far apart rows are, and a tile's half height, for `shape`.
+    static double rowPitch(TileShape shape);
+    static double tileHalfHeight(TileShape shape);
 
     Rect bounds() const override { return bounds_; }
     std::vector<Key> keysIn(const Rect& area) const override;
@@ -176,6 +206,7 @@ private:
     Tuning tuning_;
     Generator generator_;
     int rows_;
+    TileShape shape_;
     int lowest_;
     int zCol_ = 0, zRow_ = 0;   // the tile Z plays
     Rect bounds_;
@@ -192,7 +223,9 @@ class OctaveLayout final : public Layout {
 public:
     static constexpr double kKeySize = 60;
 
-    explicit OctaveLayout(const Tuning& tuning);
+    // With TileShape::Hexagon, flat-top hexagons: neighbouring columns meet
+    // edge to edge.
+    explicit OctaveLayout(const Tuning& tuning, TileShape shape = TileShape::Diamond);
 
     Rect bounds() const override { return bounds_; }
     std::vector<Key> keysIn(const Rect& area) const override;
@@ -223,11 +256,13 @@ enum class LabelStyle { Text, NameOctave, Name, Degree, Frequency };
 // A3), so keys of different EDOs can share a layout, and changing the
 // layout's EDO leaves them be.
 //
-// Every custom key is a diamond (the author, 2026-10-13): a 12-EDO piano
-// converts to the diamond piano's arrangement, keeping its black and white.
+// A custom key is a diamond or a hexagon, as the layout it was converted from
+// (decisions.md, "Hexagons"); a 12-EDO piano converts to the diamond piano's
+// arrangement of diamonds, keeping its black and white.
 struct CustomKey {
     Point    center;
-    double   halfWidth  = 0;      // half-diagonals; 0: the standard diamond's
+    KeyShape shape = KeyShape::Diamond;   // never Rectangle
+    double   halfWidth  = 0;      // half extents; 0: the shape's standard
     double   halfHeight = 0;
     KeyShade shade = KeyShade::White;
     std::optional<std::uint32_t> color;   // fill, 0xRRGGBB, instead of the shade's
@@ -254,6 +289,7 @@ struct LayoutConfig {
     int  pianoLowest      = 24;    // C1
     int  pianoHighest     = 108;   // C8
     DiamondColumns diamondColumns = DiamondColumns::Below;
+    TileShape tileShape   = TileShape::Diamond;   // Tiled's and the diamond piano's
     std::vector<CustomKey> customKeys;   // LayoutKind::Custom's
 
     bool operator==(const LayoutConfig&) const = default;

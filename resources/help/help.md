@@ -24,7 +24,7 @@ KeyboardEDO is an on-screen MIDI keyboard controller for **equal divisions of th
 
 It's built on **MIDI 2.0** first. Each note carries its exact pitch (MIDI 2.0's Pitch 7.9), so a 31-EDO step sounds as a 31-EDO step on any receiver that honors it, with per-note pitch bend, per-note controllers and per-note pressure. For MIDI 1.0 receivers it falls back to MIDI 1.0 automatically.
 
-Its keyboards are a standard piano at 12-EDO, a **diamond piano** at other EDOs, **tiled** layouts of diamond keys at any EDO, most of them isomorphic, and **custom** layouts you build key by key. A document holds several layouts, each with its own tuning, so you can switch between them while you play.
+Its keyboards are a standard piano at 12-EDO, a **diamond piano** at other EDOs, **tiled** layouts of diamond or hexagonal keys at any EDO, most of them isomorphic, and **custom** layouts you build key by key. A document holds several layouts, each with its own tuning, so you can switch between them while you play.
 :::
 
 ::: {.callout .callout-note .card}
@@ -94,24 +94,26 @@ Every key's pitch is a number of EDO steps from the origin. At 12-EDO every MIDI
 ## Layouts {#layouts}
 Under **Layout** in Settings (Edit mode), choose **Piano**, **Tiled** or **Custom**.
 - **Piano** is a piano keyboard at 12-EDO, and the **diamond piano** at any other EDO.
-- **Tiled** is a grid of diamond keys. With every generator but Octave columns it's isomorphic: every interval has the same shape wherever you play it.
+- **Tiled** is a grid of diamond or hexagonal keys. With every generator but Octave columns it's isomorphic: every interval has the same shape wherever you play it.
 - **Custom** is a layout of keys placed one by one, made by converting another layout or by adding keys yourself.
 
-**Convert to custom** turns the current layout into a custom one, with every key keeping its place, look, pitch, note number and computer key, so it plays just as it did and you can start from a layout that's nearly right.
+**Key shape** draws the diamond piano and tiled layouts with **Diamonds** or **Hexagons**. Every key plays the same note either way; only the shapes change. Hexagons are taller, so fewer rows fit; zoom out to see more. The 12-EDO piano keeps its usual keys.
+
+**Convert to custom** turns the current layout into a custom one, with every key keeping its place, shape, look, pitch, note number and computer key, so it plays just as it did and you can start from a layout that's nearly right.
 :::
 
 ::: {.callout .callout-note .card}
 ## Piano and Diamond Piano {#piano}
 At **12-EDO**, the Piano layout is a standard piano keyboard.
 
-At any **other EDO** it becomes the **diamond piano**: each piano key's steps are stacked as diamonds, so the white and black keys keep their familiar places, and the extra steps of the EDO sit between them. **Columns** under Tuning chooses which piano key each step goes with.
+At any **other EDO** it becomes the **diamond piano**: each piano key's steps are stacked as diamonds (or hexagons: **Key shape**), so the white and black keys keep their familiar places, and the extra steps of the EDO sit between them. **Columns** under Tuning chooses which piano key each step goes with.
 
 Both can show a scale on their keys ([Scale](#scale)).
 :::
 
 ::: {.callout .callout-note .card}
 ## Tiled Layouts {#tiled}
-A tiled layout is a grid of diamond keys. With every generator but Octave columns, moving one key **right**, **up-right**, or **up-left** always moves by the same number of EDO steps, so a chord or scale has the same shape everywhere. Its lowest key, the origin note in octave −1, is at the bottom left, and it has as many rows as fit the window.
+A tiled layout is a grid of diamond or hexagonal keys. With every generator but Octave columns, moving one key **right**, **up-right**, or **up-left** always moves by the same number of EDO steps, so a chord or scale has the same shape everywhere. Its lowest key, the origin note in octave −1, is at the bottom left, and it has as many rows as fit the window.
 
 **Generator** chooses those steps. Each is worked out for the current EDO, and only those that work there are offered:
 - **Wicki-Hayden**: right is a whole tone, up-right a fifth.
@@ -122,15 +124,18 @@ A tiled layout is a grid of diamond keys. With every generator but Octave column
 - **Default**: right is one step, up-right roughly a fifth. Offered only when none of the above work.
 - **Octave columns**: each column holds one note in every octave, two octaves across, with a chromatic zigzag along the bottom. It isn't isomorphic: a chord's shape changes from one column to the next.
 
+As **hexagons** (Key shape), each key also touches its neighbours to the right and left, so dragging across a row glides by the right step.
+
 The steps for the chosen generator are shown under it. **Tile colour** colours the keys by **Note** (one colour per note name), by **Octave**, or not at all (**Off**).
 :::
 
 ::: {.callout .callout-note .card}
 ## Custom Layouts {#custom}
-A custom layout is a set of diamond keys, each with its own place, pitch, note number and look. Edit one in **Edit** mode, under **Keys** in Settings. While you edit, a click selects a key instead of playing it, and each change sounds the key briefly.
+A custom layout is a set of diamond or hexagonal keys, each with its own place, pitch, note number and look. Edit one in **Edit** mode, under **Keys** in Settings. While you edit, a click selects a key instead of playing it, and each change sounds the key briefly.
 - **Select**: click a key; Shift-click to add or remove one; click empty space to select none; Cmd-A selects all.
 - **Move**: drag the selected keys, or use the arrow keys (Shift moves four times as far). **Snap to grid** keeps keys aligned; **Half steps** snaps to half the grid, between keys.
-- **Add key**: adds a key in the middle of the view, or double-click empty space. It's a step above the selected key, if there is one.
+- **Add key**: adds a key in the middle of the view, or double-click empty space. It's a step above the selected key, if there is one, and the same shape.
+- **Snap to grid** follows the shape of the key you move, so hexagons line up as they do in a tiled layout.
 - **Duplicate** (Cmd-D) and **Delete** (Delete or Backspace) the selected keys.
 - **Undo** (Cmd-Z) and **Redo** (Shift-Cmd-Z or Cmd-Y).
 
@@ -139,7 +144,7 @@ The inspector edits the selected keys:
 - **Note number**: suggested (the nearest free number for the key's pitch) until you type one; **Suggest** goes back to that. A number shared with a key of another pitch is warned of, as they'd sound as one note.
 - **Computer key**: click **Assign...**, then press a letter, digit or punctuation key (Escape cancels); **Clear** removes it. Each computer key plays one key.
 - **Group** and **Channel**: the layout's (under MIDI), or the key's own.
-- **Look**: **Shade** (white or black), **Own colour**, **Width** and **Height** (50% to 200%), and what its **Label** and the line **Under it** show: text you type, **Name and octave**, **Name**, **Degree**, or **Frequency**.
+- **Look**: **Shade** (white or black), **Own colour**, **Shape** (a diamond, or a hexagon with a point or a flat side at the top), **Width** and **Height** (50% to 200% of the shape's usual size), and what its **Label** and the line **Under it** show: text you type, **Name and octave**, **Name**, **Degree**, or **Frequency**.
 :::
 
 ::: {.callout .callout-note .card}

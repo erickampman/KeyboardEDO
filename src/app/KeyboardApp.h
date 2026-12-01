@@ -105,8 +105,9 @@ private:
     void pushUndo();
     void undo();
     void redo();
-    double gridStep() const;
-    Point snapped(Point p) const;
+    KeyShape editShape() const;             // the shape new keys and the grid follow
+    Point gridStep(KeyShape shape) const;   // across and up
+    Point snapped(Point p, KeyShape shape) const;
     void addKeyAt(Point at);
     void deleteSelected();
     void duplicateSelected();

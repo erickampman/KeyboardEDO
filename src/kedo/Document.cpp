@@ -87,6 +87,9 @@ json customKeyJson(const CustomKey& k) {
               {"shade", k.shade == KeyShade::Black ? "black" : "white"},
               {"edo", k.edo}, {"octave", k.octave}, {"degree", k.degree},
               {"number", k.number}, {"numberChosen", k.numberChosen}};
+    // A diamond leaves its shape out, as files from before hexagons.
+    if (k.shape == KeyShape::HexPointy) j["shape"] = "pointyHexagon";
+    if (k.shape == KeyShape::HexFlat) j["shape"] = "flatHexagon";
     if (k.halfWidth > 0) j["halfWidth"] = k.halfWidth;
     if (k.halfHeight > 0) j["halfHeight"] = k.halfHeight;
     if (k.color) {
@@ -112,6 +115,11 @@ CustomKey customKeyFrom(const json& j, const Tuning& tuning) {
     std::string text;
     read(j, "shade", text);
     k.shade = text == "black" ? KeyShade::Black : KeyShade::White;
+    text.clear();
+    read(j, "shape", text);
+    k.shape = text == "pointyHexagon" ? KeyShape::HexPointy
+            : text == "flatHexagon"   ? KeyShape::HexFlat
+                                      : KeyShape::Diamond;
     read(j, "halfWidth", k.halfWidth);
     read(j, "halfHeight", k.halfHeight);
     k.halfWidth = std::clamp(k.halfWidth, 0.0, 10000.0);
@@ -185,6 +193,8 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
     read(j, "pianoHighest", d.layout.pianoHighest);
     // Ours, not KeyEDO's (which ignores it): the diamond piano's columns.
     if (j.value("diamondColumns", std::string()) == "nearest") d.layout.diamondColumns = DiamondColumns::Nearest;
+    // Ours too: diamonds or hexagons (Tiled and the diamond piano).
+    if (j.value("tileShape", std::string()) == "hexagon") d.layout.tileShape = TileShape::Hexagon;
     std::string tileColor = kTileColors[int(d.tileColor)];
     read(j, "tileColorMode", tileColor);
     for (int i = 0; i < 3; ++i)
@@ -260,7 +270,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
     // Everything else, kept as it was.
     static const std::set<std::string> known = {
         "name", "edoSteps", "originNoteName", "originOctave", "keyLayoutViewType", "selectedPresetIndex",
-        "pianoLowest", "pianoHighest", "diamondColumns", "tileColorMode", "locked", "dragBehavior", "horizontalControl",
+        "pianoLowest", "pianoHighest", "diamondColumns", "tileShape", "tileColorMode", "locked", "dragBehavior", "horizontalControl",
         "verticalControl", "verticalCCNumber", "isStrikeVelocityEnabled", "strikeVelocityMin", "glide", "glideTime",
         "perNoteExpression", "bendScope", "controllerScope", "pressureScope", "midiChannel", "midiGroup", "perNoteManagement", "bendRange",
         "perNoteBendRange", "midiDestinationName", "midi1Expression", "customKeys",
@@ -297,6 +307,7 @@ std::string writeLayoutSetup(const LayoutSetup& d) {
     j["pianoLowest"] = d.layout.pianoLowest;
     j["pianoHighest"] = d.layout.pianoHighest;
     j["diamondColumns"] = d.layout.diamondColumns == DiamondColumns::Nearest ? "nearest" : "below";
+    j["tileShape"] = d.layout.tileShape == TileShape::Hexagon ? "hexagon" : "diamond";
     j["tileColorMode"] = kTileColors[int(d.tileColor)];
     j["locked"] = d.locked;
 

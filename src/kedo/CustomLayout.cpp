@@ -10,8 +10,6 @@ namespace kedo {
 
 namespace {
 
-const double kHalfDiag = CustomLayout::kKeySize * std::sqrt(2.0) / 2;
-
 int floorDiv(int a, int b) { return a / b - ((a % b != 0) && ((a < 0) != (b < 0))); }
 int mod(int a, int b) { return ((a % b) + b) % b; }
 
@@ -61,11 +59,11 @@ CustomLayout::CustomLayout(const std::vector<CustomKey>& keys, const Tuning& tun
         // (the layout's) counts as its own value, 16.
         k.note.id = (int(c.group.value_or(16)) * 17 + int(c.channel.value_or(16))) * 128 + k.note.number;
         k.playable = k.note.pitch >= 0 && k.note.pitch < 128 && c.number >= 0 && c.number <= 127;
-        k.shape = KeyShape::Diamond;
+        k.shape = c.shape == KeyShape::Rectangle ? KeyShape::Diamond : c.shape;
         k.shade = c.shade;
         k.center = c.center;
-        k.halfWidth = c.halfWidth > 0 ? c.halfWidth : kHalfDiag;
-        k.halfHeight = c.halfHeight > 0 ? c.halfHeight : kHalfDiag;
+        k.halfWidth = c.halfWidth > 0 ? c.halfWidth : standardHalfWidth(k.shape);
+        k.halfHeight = c.halfHeight > 0 ? c.halfHeight : standardHalfHeight(k.shape);
         k.col = 0;
         k.row = int(i);
         k.color = c.color;
@@ -134,6 +132,7 @@ std::vector<CustomKey> convertToCustom(const Layout& layout, const Tuning& tunin
         const KeyLook look = keyLook(k, tuning, kind, tileColor, false, false);
         CustomKey c;
         c.center = k.center;
+        c.shape = k.shape;   // diamonds or hexagons, as the layout's
         c.halfWidth = k.halfWidth;
         c.halfHeight = k.halfHeight;
         c.shade = k.shade;

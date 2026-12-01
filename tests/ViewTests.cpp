@@ -155,7 +155,7 @@ void testScaleMarks() {
     // the tonic differently; pressed still shows; the tiles aren't.
     Key k;
     k.playable = true;
-    for (KeyShape shape : {KeyShape::Rectangle, KeyShape::Diamond})
+    for (KeyShape shape : {KeyShape::Rectangle, KeyShape::Diamond, KeyShape::HexFlat})
         for (KeyShade shade : {KeyShade::White, KeyShade::Black}) {
             k.shape = shape;
             k.shade = shade;

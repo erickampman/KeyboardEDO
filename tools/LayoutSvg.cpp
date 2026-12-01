@@ -2,7 +2,7 @@
 //
 //   kedo-layout-svg <out-dir>      (made if it doesn't exist)
 //
-// writes piano-12.svg, diamond-<edo>.svg and tiled-<edo>-<preset>.svg for a
+// writes piano-12.svg, diamond[-hex]-<edo>.svg and tiled[-hex]-<edo>-<preset>.svg for a
 // few EDOs. Labels and colours follow KeyEDO: note name and step, and on Tiled
 // a hue per 12-EDO pitch class.
 
@@ -47,10 +47,10 @@ void write(const std::string& path, const Layout& layout, const Tuning& tuning, 
         const bool black = k.shade == KeyShade::Black;
         const std::string fill = colour ? hsl(label.pitchClass, k.playable) : (black ? "#000" : "#fff");
         const double cx = k.center.x, cy = k.center.y;
-        if (k.shape == KeyShape::Diamond) {
-            const double h = k.halfWidth;
-            std::fprintf(f, "<path d='M%g %gL%g %gL%g %gL%g %gZ' fill='%s' stroke='#888' stroke-width='0.8'/>\n",
-                         cx, cy - h, cx + h, cy, cx, cy + h, cx - h, cy, fill.c_str());
+        if (k.shape != KeyShape::Rectangle) {
+            std::string d;
+            for (const Point& p : k.outline()) d += (d.empty() ? "M" : "L") + std::to_string(p.x) + " " + std::to_string(p.y);
+            std::fprintf(f, "<path d='%sZ' fill='%s' stroke='#888' stroke-width='0.8'/>\n", d.c_str(), fill.c_str());
         } else {
             std::fprintf(f, "<rect x='%g' y='%g' width='%g' height='%g' fill='%s' stroke='#888'/>\n",
                          cx - k.halfWidth, cy - k.halfHeight, 2 * k.halfWidth, 2 * k.halfHeight, fill.c_str());
@@ -87,9 +87,17 @@ int main(int argc, char** argv) {
         t.edo = edo;
         t.originOctave = edo > 24 ? 3 : 1;   // fewer keys for the wide ones
         write(dir + "/diamond-" + std::to_string(edo) + ".svg", DiamondLayout(t), t, false);
+        write(dir + "/diamond-hex-" + std::to_string(edo) + ".svg",
+              DiamondLayout(t, DiamondColumns::Below, TileShape::Hexagon), t, false);
         for (const auto& g : generatorPresets(edo)) {
-            TiledLayout tiled(t, g, 6);
-            write(dir + "/tiled-" + std::to_string(edo) + "-" + slug(g.name) + ".svg", tiled, t, true);
+            const std::string name = std::to_string(edo) + "-" + slug(g.name) + ".svg";
+            if (g.octaveColumns) {
+                write(dir + "/tiled-" + name, OctaveLayout(t), t, true);
+                write(dir + "/tiled-hex-" + name, OctaveLayout(t, TileShape::Hexagon), t, true);
+                continue;
+            }
+            write(dir + "/tiled-" + name, TiledLayout(t, g, 6), t, true);
+            write(dir + "/tiled-hex-" + name, TiledLayout(t, g, 6, TileShape::Hexagon), t, true);
         }
     }
     return 0;

@@ -24,7 +24,7 @@ has the source only.
   per-note controllers and per-note pressure, and Pitch 7.25 glides. MIDI 1.0 receivers get MIDI 1.0
   automatically.
 - **Keyboards made for EDOs.** A standard piano at 12-EDO, a diamond piano at other EDOs, tiled
-  layouts of diamond keys at any EDO (most of them isomorphic), and custom layouts built key by key.
+  layouts of diamond or hexagonal keys at any EDO (most of them isomorphic), and custom layouts built key by key.
 - **Several layouts in one document.** A `.kedo` document holds layouts, each with its own tuning,
   switched between while you play. An arpeggiator and a scale highlight are built in. Documents from
   KeyEDO, its macOS and iPadOS predecessor, import as one layout.

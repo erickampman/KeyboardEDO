@@ -5,6 +5,19 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+### Added
+
+- Hexagonal keys: **Key shape** (Layout, in Edit mode) draws the tiled layouts and the diamond
+  piano with hexagons instead of diamonds. The notes stay where they were. On a tiled layout
+  each key then touches its neighbours to the right and left too. Saved in the document.
+- Custom layouts keep the shape of the layout they were converted from, and each key's
+  **Shape** can be changed in the inspector. New keys take the selected key's shape.
+
+### Fixed
+
+- A custom diamond key wider than it is tall (or taller than wide) now responds over the
+  whole of its drawn shape.
+
 ## [0.9.1] - 2026-11-26
 
 ### Added

@@ -25,7 +25,6 @@ std::string labelText(const CustomKey& key, LabelStyle style, const std::string&
 // draw on top, and are found first.
 class CustomLayout final : public Layout {
 public:
-    static constexpr double kKeySize = 60;   // the standard diamond's side
 
     CustomLayout(const std::vector<CustomKey>& keys, const Tuning& tuning);
 
@@ -51,9 +50,9 @@ int suggestNumber(const std::vector<CustomKey>& keys, std::size_t index, const T
 // Every playable key of a generated `layout` (made by makeLayout from `kind`,
 // Piano or Tiled, and `tuning`) as a custom key: its place, size, look,
 // pitch and note number, so the custom layout plays exactly what `layout`
-// did. The 12-EDO piano's keys are arranged as the diamond piano's (black
-// and white diamonds, the black half a diamond up), as custom keys are all
-// diamonds.
+// did, in the same shapes (diamonds or hexagons). The 12-EDO piano's keys are
+// arranged as the diamond piano's (black and white diamonds, the black half a
+// diamond up), as custom keys are never rectangles.
 std::vector<CustomKey> convertToCustom(const Layout& layout, const Tuning& tuning, LayoutKind kind,
                                        TileColor tileColor);
 

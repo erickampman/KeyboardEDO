@@ -161,7 +161,8 @@ editor app: decided 2026-10-13, "Documents with several layouts"):
   and degree, so changing the layout's EDO never invalidates the keys; the
   layout's EDO is only the default for keys added.
 - **Shapes** (2026-10-13): diamond or rectangle, chosen per key; rectangles
-  are what a converted 12-EDO piano is made of. No hexagons.
+  are what a converted 12-EDO piano is made of. No hexagons. (Superseded:
+  no rectangles, below, and hexagons since 2026-12-01, "Hexagons".)
 - **Selecting:** in Edit mode a click on a custom layout's key selects it
   (Shift adds to the selection) rather than playing it; auditioning is the
   inspector's, and playing is Play mode's. A generated layout's keys still
@@ -184,7 +185,8 @@ editor app: decided 2026-10-13, "Documents with several layouts"):
   converted layout's grey, unplayable tiles aren't kept. Converting keeps
   the view; the Layout menu's "Custom" starts from whatever keys the layout
   had (none at first).
-- **No rectangles** (the author, 2026-10-13): custom keys are all diamonds;
+- **No rectangles** (the author, 2026-10-13): custom keys are all diamonds
+  (or hexagons, since 2026-12-01: "Hexagons");
   converting the 12-EDO piano gives the diamond piano's arrangement of its
   keys (one each, black half a diamond up), keeping its range and its black
   and white.
@@ -1106,3 +1108,40 @@ the layout, **Columns, in the Tuning section** (the diamond piano's only):
 
 Saved in the layout file as `diamondColumns` ("below" or "nearest"), a key
 KeyEDO doesn't read and ignores.
+
+## Hexagons (decided 2026-12-01)
+
+The generated diamond layouts can be drawn as hexagons instead: a layout
+setting, **Key shape** (Diamonds or Hexagons, in the Layout section), for
+Tiled (Octave columns included) and the Piano at any EDO but 12. The 12-EDO
+piano keeps its rectangles. Saved as `tileShape` ("diamond" or "hexagon");
+a file without it is diamonds.
+
+- **Same notes, same lattice.** Only the geometry changes: every key plays
+  what it did, and the computer-key mapping is the same.
+- **Tiled: pointy-top hexagons.** The lattice was already a hex lattice in
+  axial coordinates (each row shifted half a tile). A hexagon is as wide
+  across its flats as a diamond is across (the author: keep the spacing),
+  so x is unchanged and rows are 1.5 R apart instead of kHalfDiag (R, the
+  radius, = 2 kHalfDiag / sqrt 3, about 49). Fewer rows fit; zoom out for
+  more. Each tile now shares an edge with its right and left neighbours as
+  well, so a horizontal gliss steps along `right`. `keyAt` rounds in cube
+  coordinates.
+- **Diamond piano and Octave columns: flat-top hexagons.** Their columns,
+  every other one half a key up, are a flat-top hex grid. Heights are the
+  diamonds' (a key 2 kHalfDiag tall); columns 1.5 R apart. On the diamond
+  piano E-F and B-C are 2 R apart (the author: the white hexagons simply side
+  by side), touching corner to corner as the diamonds do, with a notch above
+  and below.
+- **Custom keys keep their shape** (the author, 2026-12-01). `CustomKey` has
+  a shape, diamond or either hexagon, saved as `shape` ("pointyHexagon",
+  "flatHexagon"; left out for a diamond). Converting keeps each key's shape;
+  the 12-EDO piano still converts to diamonds. In the editor a new key takes
+  the selected key's shape, else the last key's; the inspector's Shape
+  changes it, keeping its size in percent; 100% is the shape's standard
+  size. The snap grid follows the shape of the key moved: kHalfDiag both
+  ways for a diamond, and kHalfDiag one way and 1.5 R the other for a
+  hexagon (the generated hexagon layouts' centres lie on it, but for the
+  diamond piano's after an E-F or B-C).
+- A diamond's hit test now uses its half height as well as its half width,
+  as it's drawn (custom keys of unequal width and height).

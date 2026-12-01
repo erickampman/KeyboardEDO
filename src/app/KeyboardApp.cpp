@@ -39,8 +39,6 @@ constexpr size_t kMonitorLines = 1000;
 constexpr double kWheelPoints = 30;   // scroll distance per wheel unit
 constexpr double kZoomStep = 1.25;    // the zoom buttons' and keys' factor
 
-const double kHalfDiag = TiledLayout::kKeySize * std::sqrt(2.0) / 2;
-
 ImU32 color(const Rgb& c, float alpha = 1) { return ImGui::ColorConvertFloat4ToU32({c.r, c.g, c.b, alpha}); }
 ImVec2 vec(Point p) { return {float(p.x), float(p.y)}; }
 
@@ -253,8 +251,11 @@ void KeyboardApp::restoreSession() {
 // --- Building the keyboard --------------------------------------------------------
 
 int KeyboardApp::tiledRowsFor(double height) const {
-    // As many rows as fit, as KeyEDO: rows are half a diamond apart.
-    const int rows = int((height / viewport_.zoom - 2 * kHalfDiag) / kHalfDiag) + 1;
+    // As many rows as fit, as KeyEDO: rows are half a diamond apart, or three
+    // quarters of a hexagon.
+    const TileShape shape = settings_.layout.tileShape;
+    const int rows = int((height / viewport_.zoom - 2 * TiledLayout::tileHalfHeight(shape)) /
+                         TiledLayout::rowPitch(shape)) + 1;
     return std::clamp(rows, 1, 40);
 }
 
@@ -635,7 +636,9 @@ void KeyboardApp::applySettings() {
     if (settings_.play.glideTime != applied_.play.glideTime) slew_.setTime(settings_.play.glideTime);
     if (keysChanged) {
         // Becoming custom isn't new keys: converting keeps them where they are.
+        // Another key shape is: the keys move.
         const bool newKeys = settings_.tuning.edo != applied_.tuning.edo ||
+                             settings_.layout.tileShape != applied_.layout.tileShape ||
                              (settings_.layout.kind != applied_.layout.kind &&
                               settings_.layout.kind != LayoutKind::Custom);
         arp_.stop();   // what Hold kept was the old keys' notes
@@ -790,14 +793,32 @@ void KeyboardApp::redo() {
     redo_.pop_back();
 }
 
-// Half a diamond's width: the generated diamond layouts' key centres all lie
-// on this grid, and neighbours on it share edges (decisions.md).
-double KeyboardApp::gridStep() const { return halfGrid_ ? kHalfDiag / 2 : kHalfDiag; }
+// The selected key's shape, else the last key's (the one added last), else a
+// diamond's.
+KeyShape KeyboardApp::editShape() const {
+    const auto& all = settings_.layout.customKeys;
+    if (!selected_.empty() && *selected_.begin() < int(all.size())) return all[*selected_.begin()].shape;
+    return all.empty() ? KeyShape::Diamond : all.back().shape;
+}
 
-Point KeyboardApp::snapped(Point p) const {
+// Half a diamond's width both ways: the generated diamond layouts' key centres
+// all lie on this grid, and neighbours on it share edges (decisions.md). For
+// hexagons, half a hexagon's width across a row and a row's pitch between
+// rows (pointy-top), or the same turned (flat-top): kHalfDiag one way,
+// 1.5 * kHexRadius the other.
+Point KeyboardApp::gridStep(KeyShape shape) const {
+    const double other = 1.5 * kHexRadius;
+    Point step{kHalfDiag, kHalfDiag};
+    if (shape == KeyShape::HexPointy) step.y = other;
+    if (shape == KeyShape::HexFlat) step.x = other;
+    if (halfGrid_) step = {step.x / 2, step.y / 2};
+    return step;
+}
+
+Point KeyboardApp::snapped(Point p, KeyShape shape) const {
     if (!snap_) return p;
-    const double step = gridStep();
-    return {std::round(p.x / step) * step, std::round(p.y / step) * step};
+    const Point step = gridStep(shape);
+    return {std::round(p.x / step.x) * step.x, std::round(p.y / step.y) * step.y};
 }
 
 // A click selects (Shift adds or removes) and starts a drag; a double click
@@ -836,7 +857,7 @@ void KeyboardApp::editDrag(Point screen) {
     if (dragAnchor_ < 0 || dragAnchor_ >= int(keys().size())) return;
     const Point at = viewport_.toLayout(screen);
     const Point from = dragOrigins_[dragAnchor_];
-    const Point to = snapped({from.x + at.x - dragFrom_.x, from.y + at.y - dragFrom_.y});
+    const Point to = snapped({from.x + at.x - dragFrom_.x, from.y + at.y - dragFrom_.y}, keys()[dragAnchor_].shape);
     const double dx = to.x - from.x, dy = to.y - from.y;
     if (!dragMoved_ && dx == 0 && dy == 0) return;
     if (!dragMoved_) pushUndo();
@@ -848,7 +869,8 @@ void KeyboardApp::editDrag(Point screen) {
 bool KeyboardApp::editKey(const SDL_KeyboardEvent& key) {
     const bool command = (key.mod & (SDL_KMOD_GUI | SDL_KMOD_CTRL)) != 0;
     const bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
-    const double step = gridStep() * (shift ? 4 : 1);
+    const Point grid = gridStep(editShape());
+    const double across = grid.x * (shift ? 4 : 1), up = grid.y * (shift ? 4 : 1);
     switch (key.key) {
     case SDLK_Z:
         if (!command) return false;
@@ -871,21 +893,23 @@ bool KeyboardApp::editKey(const SDL_KeyboardEvent& key) {
     case SDLK_DELETE:
     case SDLK_BACKSPACE: deleteSelected(); return true;
     case SDLK_ESCAPE: selected_.clear(); return false;   // Escape also releases notes
-    case SDLK_LEFT: nudge(-step, 0); return true;
-    case SDLK_RIGHT: nudge(step, 0); return true;
-    case SDLK_UP: nudge(0, -step); return true;
-    case SDLK_DOWN: nudge(0, step); return true;
+    case SDLK_LEFT: nudge(-across, 0); return true;
+    case SDLK_RIGHT: nudge(across, 0); return true;
+    case SDLK_UP: nudge(0, -up); return true;
+    case SDLK_DOWN: nudge(0, up); return true;
     default: return false;
     }
 }
 
 // A new key at `at` (snapped): the selected key's pitch a step up, or the
 // origin note in octave 4, in the layout's EDO; its note number suggested and
-// its label its note's name and octave.
+// its label its note's name and octave. Its shape is the selected key's, or
+// the last key's (editShape), and its size the selected key's.
 void KeyboardApp::addKeyAt(Point at) {
     pushUndo();
     CustomKey k;
-    k.center = snapped(at);
+    k.shape = editShape();
+    k.center = snapped(at, k.shape);
     k.edo = settings_.tuning.edo;
     if (!selected_.empty() && *selected_.begin() < int(keys().size())) {
         const CustomKey& from = keys()[*selected_.begin()];
@@ -920,7 +944,7 @@ void KeyboardApp::duplicateSelected() {
     for (const int i : selected_) {
         if (i >= int(keys().size())) continue;
         CustomKey copy = keys()[i];
-        copy.center = {copy.center.x + 2 * gridStep(), copy.center.y};
+        copy.center = {copy.center.x + 2 * gridStep(copy.shape).x, copy.center.y};
         copy.numberChosen = false;
         copy.computerKey = 0;   // one note key each
         keys().push_back(copy);
@@ -1069,21 +1093,25 @@ void KeyboardApp::drawKeyboard(ImDrawList* list) {
                                      performer_.isLatched(k.note.id) || held, mark);
         const ImVec2 c = vec(viewport_.toScreen(k.center));
         const float hw = float(k.halfWidth) * zoom, hh = float(k.halfHeight) * zoom;
+        const bool tile = k.shape != KeyShape::Rectangle;   // a diamond or a hexagon
         if (stepping) {
             // In the key's middle; on a white piano key, low, below the black
             // keys and above the C's name.
-            const bool whiteRect = k.shape != KeyShape::Diamond && k.shade != KeyShade::Black &&
-                                   settings_.layout.kind == LayoutKind::Piano;
-            const float radius = std::max(2.5f, std::min({hw * (k.shape == KeyShape::Diamond ? 0.4f : 0.7f),
+            const bool whiteRect = !tile && k.shade != KeyShade::Black && settings_.layout.kind == LayoutKind::Piano;
+            const float across = k.shape == KeyShape::Diamond ? 0.4f : tile ? 0.6f : 0.7f;
+            const float radius = std::max(2.5f, std::min({hw * across,
                                                           hh * 0.4f, 9 * zoom}));
             dots.push_back({{c.x, whiteRect ? c.y + hh * 0.45f : c.y}, radius});
         }
         if (arp_.resting(k.note.id)) {
-            // Corner to corner; across a diamond, edge to edge; on a white
-            // piano key, across what the black keys leave showing.
+            // Corner to corner; across a diamond, edge to edge, and across a
+            // hexagon, most of the way; on a white piano key, across what the
+            // black keys leave showing.
             const float width = std::max(3.0f, std::min(hw, hh) * 0.2f);
             if (k.shape == KeyShape::Diamond)
                 slashes.push_back({{c.x - hw / 2, c.y + hh / 2}, {c.x + hw / 2, c.y - hh / 2}, width});
+            else if (tile)
+                slashes.push_back({{c.x - hw * 0.6f, c.y + hh / 2}, {c.x + hw * 0.6f, c.y - hh / 2}, width});
             else if (k.shade != KeyShade::Black && settings_.layout.kind == LayoutKind::Piano)
                 slashes.push_back({{c.x - hw * 0.8f, c.y + hh * 0.9f}, {c.x + hw * 0.8f, c.y + hh * 0.05f}, width});
             else
@@ -1092,12 +1120,15 @@ void KeyboardApp::drawKeyboard(ImDrawList* list) {
 
         float titleY;
         float titleSize = 13 * zoom, detailSize = 10 * zoom;
-        if (k.shape == KeyShape::Diamond) {
-            const ImVec2 top{c.x, c.y - hh}, right{c.x + hw, c.y}, bottom{c.x, c.y + hh}, left{c.x - hw, c.y};
-            list->AddQuadFilled(top, right, bottom, left, color(look.fill, look.opacity));
-            list->AddQuad(top, right, bottom, left, color(look.outline, look.opacity), 1.0f);
+        if (tile) {
+            ImVec2 corners[6];
+            const auto outline = k.outline();
+            const int n = int(outline.size());
+            for (int i = 0; i < n; ++i) corners[i] = vec(viewport_.toScreen(outline[i]));
+            list->AddConvexPolyFilled(corners, n, color(look.fill, look.opacity));
+            list->AddPolyline(corners, n, color(look.outline, look.opacity), ImDrawFlags_Closed, 1.0f);
             if (editingKeys() && selected_.count(k.row))   // the editor's selection
-                list->AddQuad(top, right, bottom, left, IM_COL32(40, 150, 255, 255), 3.0f);
+                list->AddPolyline(corners, n, IM_COL32(40, 150, 255, 255), ImDrawFlags_Closed, 3.0f);
             titleY = c.y - (look.detail.empty() ? titleSize / 2 : titleSize * 0.8f);
         } else {
             const ImVec2 a{c.x - hw, c.y - hh}, b{c.x + hw, c.y + hh};
@@ -1115,7 +1146,7 @@ void KeyboardApp::drawKeyboard(ImDrawList* list) {
         }
         if (!look.detail.empty()) {
             const ImVec2 size = font->CalcTextSizeA(detailSize, FLT_MAX, 0, look.detail.c_str());
-            const Rgb detailInk = k.shape == KeyShape::Diamond && settings_.layout.kind == LayoutKind::Piano
+            const Rgb detailInk = tile && settings_.layout.kind == LayoutKind::Piano
                                       ? Rgb{0.0f, 0.48f, 1.0f}   // KeyEDO's blue frequency
                                       : look.ink;
             list->AddText(font, detailSize, {c.x - size.x / 2, titleY + titleSize + 1},
@@ -1127,7 +1158,7 @@ void KeyboardApp::drawKeyboard(ImDrawList* list) {
             const std::string name = computerKeyLabel(k.computerKey);
             const float size = detailSize;
             const ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, 0, name.c_str());
-            const float y = k.shape == KeyShape::Diamond ? c.y + hh * 0.62f - extent.y / 2
+            const float y = tile ? c.y + hh * 0.62f - extent.y / 2
                                                          : c.y + hh - extent.y - (look.title.empty() ? 6 : 22) * zoom;
             const ImVec2 at{c.x - extent.x / 2, y};
             const Rgb& ink = look.ink;   // a little softer than the labels
@@ -1666,21 +1697,34 @@ void KeyboardApp::drawKeyInspector() {
             }
             undoable();
         }
-        // Width and height: 50, 100 (the standard diamond's, the default), 150
+        // Its shape; a key given another keeps its size in percent.
+        static const char* const kShapes[] = {"Diamond", "Hexagon, pointy top", "Hexagon, flat top"};
+        int shape = std::clamp(int(k.shape) - int(KeyShape::Diamond), 0, 2);
+        if (ImGui::Combo("Shape", &shape, kShapes, 3)) {
+            pushUndo(before);
+            const KeyShape to = KeyShape(shape + int(KeyShape::Diamond));
+            each([&](CustomKey& o) {
+                if (o.halfWidth > 0) o.halfWidth *= standardHalfWidth(to) / standardHalfWidth(o.shape);
+                if (o.halfHeight > 0) o.halfHeight *= standardHalfHeight(to) / standardHalfHeight(o.shape);
+                o.shape = to;
+            });
+        }
+        // Width and height: 50, 100 (the shape's standard, the default), 150
         // or 200%. A size from elsewhere shows as the nearest.
         static const char* const kSizes[] = {"50%", "100%", "150%", "200%"};
-        auto sizeIndex = [](double half) {
-            const double percent = 100 * (half > 0 ? half : kHalfDiag) / kHalfDiag;
+        auto sizeIndex = [](double half, double standard) {
+            const double percent = 100 * (half > 0 ? half : standard) / standard;
             return std::clamp(int(std::lround(percent / 50)) - 1, 0, 3);
         };
-        int width = sizeIndex(k.halfWidth), height = sizeIndex(k.halfHeight);
+        int width = sizeIndex(k.halfWidth, standardHalfWidth(k.shape));
+        int height = sizeIndex(k.halfHeight, standardHalfHeight(k.shape));
         if (ImGui::Combo("Width", &width, kSizes, 4)) {
             pushUndo(before);
-            each([&](CustomKey& o) { o.halfWidth = (width + 1) * 0.5 * kHalfDiag; });
+            each([&](CustomKey& o) { o.halfWidth = (width + 1) * 0.5 * standardHalfWidth(o.shape); });
         }
         if (ImGui::Combo("Height", &height, kSizes, 4)) {
             pushUndo(before);
-            each([&](CustomKey& o) { o.halfHeight = (height + 1) * 0.5 * kHalfDiag; });
+            each([&](CustomKey& o) { o.halfHeight = (height + 1) * 0.5 * standardHalfHeight(o.shape); });
         }
         // The label and the line under it: typed, or from the pitch (and
         // following it). Typing over one from the pitch makes it typed.
@@ -1842,6 +1886,12 @@ float KeyboardApp::drawPanel() {
                 ImGui::TextWrapped("Steps: right %+d, up-right %+d, up-left %+d", g.right, g.upRight, g.upLeft());
             ImGui::PopStyleColor();
             enumCombo("Tile colour", settings_.tileColor, kTileColors, ImGui::CalcItemWidth());
+        }
+        // Diamonds or hexagons: Tiled's, and the diamond piano's (the 12-EDO
+        // piano keeps its rectangles).
+        if (l.kind == LayoutKind::Tiled || (l.kind == LayoutKind::Piano && t.edo != 12)) {
+            static const char* const kTileShapes[] = {"Diamonds", "Hexagons"};
+            enumCombo("Key shape", l.tileShape, kTileShapes, ImGui::CalcItemWidth());
         }
         if (l.kind == LayoutKind::Custom) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));

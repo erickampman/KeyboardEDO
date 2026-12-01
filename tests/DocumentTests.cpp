@@ -305,11 +305,17 @@ void testCustomKeys() {
     b.shade = KeyShade::Black;
     b.halfWidth = 11.5;
     b.halfHeight = 55;
-    d.layout.customKeys = {a, b};
+    CustomKey c, f;
+    c.shape = KeyShape::HexPointy;
+    f.shape = KeyShape::HexFlat;
+    d.layout.customKeys = {a, b, c, f};
     const std::string text = writeLayoutSetup(d);
     const auto j = nlohmann::json::parse(text);
     CHECK(j["keyLayoutViewType"] == 1);
-    CHECK(j["customKeys"].size() == 2 && j["customKeys"][0]["color"] == "#12ab34");
+    CHECK(j["customKeys"].size() == 4 && j["customKeys"][0]["color"] == "#12ab34");
+    // A diamond leaves its shape out; a hexagon says which.
+    CHECK(!j["customKeys"][0].contains("shape") && j["customKeys"][2]["shape"] == "pointyHexagon" &&
+          j["customKeys"][3]["shape"] == "flatHexagon");
     CHECK(!j["customKeys"][1].contains("group") && !j["customKeys"][1].contains("color"));
     CHECK(j["customKeys"][0]["computerKey"] == "BracketLeft" && !j["customKeys"][1].contains("computerKey"));
     const auto back = parseLayoutSetup(text);
@@ -320,6 +326,12 @@ void testCustomKeys() {
     tiled.layout.kind = LayoutKind::Tiled;
     CHECK(!nlohmann::json::parse(writeLayoutSetup(tiled)).contains("customKeys"));
     CHECK(parseLayoutSetup(writeLayoutSetup(tiled))->layout.kind == LayoutKind::Tiled);
+    // The key shape: diamonds unless the file says hexagons.
+    CHECK(nlohmann::json::parse(writeLayoutSetup(tiled))["tileShape"] == "diamond");
+    tiled.layout.tileShape = TileShape::Hexagon;
+    CHECK(parseLayoutSetup(writeLayoutSetup(tiled))->layout.tileShape == TileShape::Hexagon);
+    CHECK(parseLayoutSetup(R"({"keyLayoutViewType": 1})")->layout.tileShape == TileShape::Diamond);
+    CHECK(parseLayoutSetup(R"({"customKeys": [{"shape": "octagon"}]})")->layout.customKeys[0].shape == KeyShape::Diamond);
     // Bad values are clamped, and a key that isn't an object is a default one.
     const auto bad = parseLayoutSetup(R"({"customKeys": [{"number": 400, "channel": 99, "edo": 0}, 7]})");
     CHECK(bad && bad->layout.customKeys.size() == 2);

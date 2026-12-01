@@ -16,8 +16,6 @@ using kedo::test::near;
 
 namespace {
 
-const double kHalfDiag = 60 * std::sqrt(2.0) / 2;
-
 // Same-size diamonds overlap only if their centres are closer than a full
 // diagonal in the taxicab metric.
 bool overlap(const Key& a, const Key& b) {
@@ -32,6 +30,42 @@ void checkConsistent(const Layout& layout) {
         const auto hit = layout.keyAt(k.center);
         CHECK(hit && hit->id() == k.id());
     }
+}
+
+// No point is inside two keys (keys shrunk a hair, so shared edges don't
+// count), sampled across the layout.
+void checkNoOverlap(const Layout& layout) {
+    const auto keys = layout.keysIn(layout.bounds());
+    const Rect b = layout.bounds();
+    int bad = 0;
+    for (double y = b.y + 1; y < b.bottom(); y += 5)
+        for (double x = b.x + 1; x < b.right(); x += 5) {
+            int in = 0;
+            for (Key k : keys) {
+                if (std::abs(x - k.center.x) > k.halfWidth || std::abs(y - k.center.y) > k.halfHeight) continue;
+                k.halfWidth *= 0.995;
+                k.halfHeight *= 0.995;
+                in += k.contains({x, y});
+            }
+            bad += in > 1;
+        }
+    CHECK(bad == 0);
+}
+
+// Whatever keyAt finds contains the point, and a point inside a key finds
+// it (the topmost, where keys can overlap: not in generated layouts).
+void checkHits(const Layout& layout) {
+    const auto keys = layout.keysIn(layout.bounds());
+    const Rect b = layout.bounds();
+    int bad = 0;
+    for (double y = b.y + 0.5; y < b.bottom(); y += 3.7)
+        for (double x = b.x + 0.5; x < b.right(); x += 3.7) {
+            const auto hit = layout.keyAt({x, y});
+            if (hit && !hit->contains({x, y})) ++bad;
+            if (!hit)
+                for (const Key& k : keys) bad += k.contains({x, y});
+        }
+    CHECK(bad == 0);
 }
 
 // Every key carries its tuning's note for its step.
@@ -112,6 +146,36 @@ void testDiamondGaps() {
     CHECK(near(fX - eX, 2 * kHalfDiag));
 }
 
+// The diamond piano as flat-top hexagons: up a column the same, the next
+// column 1.5 * kHexRadius on and half a key up or down, E-F and B-C two
+// hexagons' radii apart (corner to corner).
+void testDiamondHexagons() {
+    for (int edo : {5, 7, 17, 19, 22, 31, 53}) {
+        Tuning t;
+        t.edo = edo;
+        t.originPitchClass = 0;   // from C, so E is column 4 and F column 5
+        t.originOctave = 3;
+        DiamondLayout diamonds(t), hexes(t, DiamondColumns::Below, TileShape::Hexagon);
+        checkConsistent(hexes);
+        checkNotes(hexes, t);
+        checkNoOverlap(hexes);
+        checkHits(hexes);
+        const auto keys = hexes.keysIn(hexes.bounds()), was = diamonds.keysIn(diamonds.bounds());
+        CHECK(keys.size() == was.size());
+        std::map<int, double> colX;
+        for (std::size_t i = 0; i < keys.size() && i < was.size(); ++i) {
+            CHECK(keys[i].shape == KeyShape::HexFlat);
+            CHECK(keys[i].step == was[i].step && keys[i].shade == was[i].shade && keys[i].col == was[i].col);
+            CHECK(near(keys[i].center.y, was[i].center.y));   // heights as the diamonds'
+            CHECK(near(keys[i].halfWidth, kHexRadius) && near(keys[i].halfHeight, kHalfDiag));
+            colX[keys[i].col] = keys[i].center.x;
+        }
+        if (colX.count(0) && colX.count(1)) CHECK(near(colX[1] - colX[0], 1.5 * kHexRadius));
+        if (colX.count(4) && colX.count(5)) CHECK(near(colX[5] - colX[4], 2 * kHexRadius));
+        if (colX.count(11) && colX.count(12)) CHECK(near(colX[12] - colX[11], 2 * kHexRadius));
+    }
+}
+
 void testDiamondNearest() {
     Tuning t;
     t.edo = 19;
@@ -185,6 +249,48 @@ void testTiledIsomorphic() {
     // Outside the rows, nothing.
     CHECK(!tiled.keyAt({0, -kHalfDiag * 2}));
     CHECK(!tiled.keyAt({0, 8 * kHalfDiag + kHalfDiag * 2}));
+}
+
+// The same lattice as pointy-top hexagons: the same notes, x as diamonds',
+// rows 1.5 * kHexRadius apart, and a tile edge to edge with all six
+// neighbours.
+void testTiledHexagons() {
+    Tuning t;
+    t.edo = 17;
+    const Generator wh{"Wicki-Hayden", 3, 10};
+    TiledLayout diamonds(t, wh, 8), hexes(t, wh, 8, TileShape::Hexagon);
+    checkConsistent(hexes);
+    checkNotes(hexes, t);
+    checkNoOverlap(hexes);
+    checkHits(hexes);
+    CHECK(near(hexes.bounds().y, 0));
+    for (int row = 0; row < 7; ++row)
+        for (int col = -5; col < 5; ++col) {
+            const Key k = hexes.keyAtLattice(col, row);
+            CHECK(k.shape == KeyShape::HexPointy && near(k.halfWidth, kHalfDiag) && near(k.halfHeight, kHexRadius));
+            CHECK(k.step == diamonds.keyAtLattice(col, row).step);
+            CHECK(k.computerKey == diamonds.keyAtLattice(col, row).computerKey);
+            const Key right = hexes.keyAtLattice(col + 1, row), upRight = hexes.keyAtLattice(col, row + 1);
+            CHECK(near(right.center.x - k.center.x, 2 * kHalfDiag) && near(right.center.y, k.center.y));
+            CHECK(near(upRight.center.x - k.center.x, kHalfDiag));
+            CHECK(near(k.center.y - upRight.center.y, 1.5 * kHexRadius));
+            // Just past the middle of the shared edge, the neighbour; just
+            // short of it, this tile.
+            const Point edge{(k.center.x + upRight.center.x) / 2, (k.center.y + upRight.center.y) / 2};
+            const double dx = upRight.center.x - k.center.x, dy = upRight.center.y - k.center.y;
+            const double len = std::hypot(dx, dy);
+            CHECK(hexes.keyAt({edge.x + dx / len, edge.y + dy / len})->id() == upRight.id());
+            CHECK(hexes.keyAt({edge.x - dx / len, edge.y - dy / len})->id() == k.id());
+            CHECK(hexes.keyAt({k.center.x + kHalfDiag - 1, k.center.y})->id() == k.id());
+            CHECK(hexes.keyAt({k.center.x + kHalfDiag + 1, k.center.y})->id() == right.id());
+        }
+    CHECK(!hexes.keyAt({0, -kHexRadius * 2}));
+    // A hexagon's outline: six corners, from the top, clockwise.
+    const auto corners = hexes.keyAtLattice(0, 0).outline();
+    CHECK(corners.size() == 6);
+    const Key k = hexes.keyAtLattice(0, 0);
+    CHECK(near(corners[0].x, k.center.x) && near(corners[0].y, k.center.y - kHexRadius));
+    CHECK(near(corners[1].x, k.center.x + kHalfDiag) && near(corners[1].y, k.center.y - kHexRadius / 2));
 }
 
 void testTiledRange() {
@@ -296,6 +402,32 @@ void testOctaveColumns() {
     }
 }
 
+// Octave columns as flat-top hexagons: the same keys at the same heights.
+void testOctaveHexagons() {
+    for (int edo : {5, 12, 17, 31}) {
+        Tuning t;
+        t.edo = edo;
+        OctaveLayout diamonds(t), hexes(t, TileShape::Hexagon);
+        checkConsistent(hexes);
+        checkNoOverlap(hexes);
+        checkHits(hexes);
+        const auto keys = hexes.keysIn(hexes.bounds()), was = diamonds.keysIn(diamonds.bounds());
+        CHECK(keys.size() == was.size());
+        for (std::size_t i = 0; i < keys.size() && i < was.size(); ++i) {
+            CHECK(keys[i].shape == KeyShape::HexFlat && keys[i].step == was[i].step);
+            CHECK(near(keys[i].center.y, was[i].center.y));
+            CHECK(near(keys[i].center.x, kHexRadius + keys[i].col * 1.5 * kHexRadius));
+        }
+        // makeLayout follows the setting.
+        LayoutConfig c;
+        c.kind = LayoutKind::Tiled;
+        c.generatorIndex = int(generatorPresets(edo).size()) - 1;
+        c.tileShape = TileShape::Hexagon;
+        const auto made = makeLayout(c, t);
+        CHECK(made->keysIn(made->bounds()).front().shape == KeyShape::HexFlat);
+    }
+}
+
 // Tiled starts from the origin note in octave -1 too.
 void testTiledLowest() {
     for (int edo : {12, 17, 31}) {
@@ -322,11 +454,17 @@ void testTiledLowest() {
 // layout plays exactly what the original did, and keys that shared a note
 // still do.
 void testConvertToCustom() {
-    struct Case { int edo; LayoutKind kind; int preset; int originOctave; };
-    std::vector<Case> cases = {{12, LayoutKind::Piano, 0, 0}, {17, LayoutKind::Piano, 0, 1},
-                               {31, LayoutKind::Piano, 0, 0}, {5, LayoutKind::Piano, 0, 2}};
-    for (int edo : {12, 19, 31})
-        for (int i = 0; i < int(generatorPresets(edo).size()); ++i) cases.push_back({edo, LayoutKind::Tiled, i, 0});
+    struct Case { int edo; LayoutKind kind; int preset; int originOctave; TileShape shape = TileShape::Diamond; };
+    std::vector<Case> cases;
+    for (TileShape shape : {TileShape::Diamond, TileShape::Hexagon}) {
+        for (Case c : std::vector<Case>{{12, LayoutKind::Piano, 0, 0}, {17, LayoutKind::Piano, 0, 1},
+                                        {31, LayoutKind::Piano, 0, 0}, {5, LayoutKind::Piano, 0, 2}}) {
+            c.shape = shape;
+            cases.push_back(c);
+        }
+        for (int edo : {12, 19, 31})
+            for (int i = 0; i < int(generatorPresets(edo).size()); ++i) cases.push_back({edo, LayoutKind::Tiled, i, 0, shape});
+    }
     for (const auto& c : cases) {
         Tuning t;
         t.edo = c.edo;
@@ -334,6 +472,7 @@ void testConvertToCustom() {
         LayoutConfig config;
         config.kind = c.kind;
         config.generatorIndex = c.preset;
+        config.tileShape = c.shape;   // the 12-EDO piano ignores it
         const auto original = makeLayout(config, t);
         config.customKeys = convertToCustom(*original, t, c.kind, TileColor::Note);
         config.kind = LayoutKind::Custom;
@@ -373,6 +512,10 @@ void testConvertToCustom() {
             CHECK(ck.has_value());
             if (!ck) continue;
             CHECK(ck->playable && ck->shape == k.shape && ck->shade == k.shade);
+            CHECK(k.shape == (c.shape == TileShape::Diamond ? KeyShape::Diamond
+                              : c.kind == LayoutKind::Tiled && !generatorPresets(c.edo)[c.preset].octaveColumns
+                                  ? KeyShape::HexPointy
+                                  : KeyShape::HexFlat));
             CHECK(near(ck->halfWidth, k.halfWidth) && near(ck->halfHeight, k.halfHeight));
             CHECK(ck->note.number == k.note.number && ck->note.group == k.note.group &&
                   ck->note.channel == k.note.channel);
@@ -611,11 +754,14 @@ int main() {
     testPiano();
     testDiamondSeventeen();
     testDiamondGaps();
+    testDiamondHexagons();
     testDiamondNearest();
     testDiamondAllEdos();
     testTiledIsomorphic();
+    testTiledHexagons();
     testTiledRange();
     testOctaveColumns();
+    testOctaveHexagons();
     testTiledLowest();
     testConvertToCustom();
     testLabelsFollowPitch();
