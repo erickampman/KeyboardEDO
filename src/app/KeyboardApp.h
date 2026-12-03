@@ -123,6 +123,18 @@ private:
     void restoreSession();
     void restoreHeldNotes();
     std::vector<Document::HeldNote> heldNow() const;
+    // Held notes carried over a change that would release them: taken
+    // (latched notes let go) before it, given back to the keys after it.
+    struct HeldCarry {
+        std::vector<Document::HeldNote> held;   // parked_ among them
+        std::map<int, Note> notes;   // the old keys' notes, by Note::id
+        LayoutKind kind = LayoutKind::Tiled;
+        bool arpOn = false;          // latched notes went through the arpeggiator
+    };
+    bool isParked(int id) const;
+    HeldCarry takeHeld();
+    void giveBackHeld(const HeldCarry& carry);
+    std::map<int, Note> playableNotes() const;
     void showDialog(Dialog dialog);
     void takeDialogResults();
     void updateTitle();
@@ -173,6 +185,27 @@ private:
     std::string prefsPath_;   // in SDL's per-user preferences folder; empty if none
     std::string sessionPath_; // the document as the app last quit, beside prefsPath_
     std::vector<Document::HeldNote> restoreHeld_;   // the session's, until the keys are built
+    // Latched through the arpeggiator when it was turned off: silent, kept
+    // to latch into it again when it's turned on (decisions.md, "Held notes
+    // across changes"). Clear, All Notes Off and Escape empty it.
+    std::vector<Document::HeldNote> parked_;
+    // Between the Performer and the Slew: a parked note struck while the
+    // arpeggiator is off is played, and no longer parked.
+    struct Unpark final : NoteSink {
+        NoteSink& out;
+        std::vector<Document::HeldNote>& parked;
+        Unpark(NoteSink& o, std::vector<Document::HeldNote>& p) : out(o), parked(p) {}
+        void noteOn(const Note& note, std::uint16_t velocity) override {
+            std::erase_if(parked, [&](const Document::HeldNote& h) { return h.id == note.id; });
+            out.noteOn(note, velocity);
+        }
+        void noteOff(int id) override { out.noteOff(id); }
+        void letGo(int id) override { out.letGo(id); }
+        void glide(int id, double pitch) override { out.glide(id, pitch); }
+        void pitchBend(std::optional<int> id, double v) override { out.pitchBend(id, v); }
+        void controller(std::optional<int> id, int n, double v) override { out.controller(id, n, v); }
+        void pressure(std::optional<int> id, double v) override { out.pressure(id, v); }
+    };
 
     std::unique_ptr<Layout> layout_;
     std::map<int, Key> computerKeys_;   // the layout's, by computer key
@@ -181,6 +214,7 @@ private:
     MidiTargets targets_;     // before arp_ and performer_, which play into it
     Arpeggiator arp_;         // between the Performer and the outputs
     Slew slew_;               // between the Performer and the arpeggiator: glides slide
+    Unpark unpark_;           // between the Performer and the Slew
     Performer performer_;
     PerformanceControls controls_;   // the performance bar's: channel-wide, past the arpeggiator
     // The arpeggiator steps on a thread of its own, as the frame loop waits

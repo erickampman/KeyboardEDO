@@ -13,6 +13,16 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 - Custom layouts keep the shape of the layout they were converted from, and each key's
   **Shape** can be changed in the inspector. New keys take the selected key's shape.
 
+### Changed
+
+- Changing a setting no longer ends the notes held (latched, or kept by the arpeggiator's
+  Hold): they carry over tuning, layout, key shape, MIDI output, destination and publishing
+  changes, and turning the arpeggiator on, struck again at the new pitch or output.
+  Turning the arpeggiator off sets aside the notes latched through it: silent, shown
+  latched, and played again when it's turned back on. Clear lets them go.
+  Changing **EDO steps** still releases them, as do switching layouts and opening a
+  document. A window resize no longer releases latched notes on a tiled layout.
+
 ### Fixed
 
 - A custom diamond key wider than it is tall (or taller than wide) now responds over the

@@ -69,7 +69,8 @@ KeyboardApp::KeyboardApp(SDL_Window* window, ImFont* monoFont, ImFont* brandFont
       targets_(settings_.output),
       arp_(targets_.sink(), steadySeconds),
       slew_(arp_, steadySeconds),
-      performer_(slew_),
+      unpark_(slew_, parked_),
+      performer_(unpark_),
       controls_(targets_.sink()) {
     // Hover expression also drives what the arpeggiator's Hold keeps (or
     // will keep, once let go). Called under the play lock, as every
@@ -141,6 +142,7 @@ bool KeyboardApp::animating() const {
 void KeyboardApp::releaseAll() {
     performer_.releaseAll();
     arp_.stop();
+    parked_.clear();
 }
 
 // The Performer's settings: the document's, except that with expression sent
@@ -155,8 +157,11 @@ PlayConfig KeyboardApp::playConfig() const {
 }
 
 void KeyboardApp::setPublish(bool on) {
+    // Released where they were, and struck again where they go now.
+    const HeldCarry carry = takeHeld();
     releaseAll();
     targets_.setPublish(on);
+    giveBackHeld(carry);
     prefs_.publish = on;
     if (!prefsPath_.empty()) savePreferences(prefsPath_, prefs_);
 }
@@ -205,6 +210,7 @@ std::vector<Document::HeldNote> KeyboardApp::heldNow() const {
     }
     for (const auto& [id, velocity] : performer_.latchedNotes())
         if (latched.count(id)) held.push_back({id, velocity, true});
+    held.insert(held.end(), parked_.begin(), parked_.end());
     return held;
 }
 
@@ -215,20 +221,83 @@ std::vector<Document::HeldNote> KeyboardApp::heldNow() const {
 void KeyboardApp::restoreHeldNotes() {
     const auto held = std::exchange(restoreHeld_, {});
     if (held.empty()) return;
-    std::map<int, Note> notes;
-    const Rect b = layout_->bounds();
-    for (const Key& k : layout_->keysIn({b.x - 1, b.y - 1, b.w + 2, b.h + 2}))
-        if (k.playable) notes.emplace(k.note.id, k.note);
+    const std::map<int, Note> notes = playableNotes();
     for (const auto& h : held) {
         const auto it = notes.find(h.id);
         if (it == notes.end()) continue;
-        if (h.latched) {
+        if (h.parked && !settings_.arp.enabled) {
+            parked_.push_back(h);
+        } else if (h.latched) {
             performer_.latch(it->second, h.velocity);
             arp_.setRest(h.id, h.rest);   // in its pool if it's on
         } else if (settings_.arp.hold) {
             arp_.keep(it->second, h.velocity, h.rest);
         }
     }
+}
+
+// The keys' notes, by Note::id.
+std::map<int, Note> KeyboardApp::playableNotes() const {
+    std::map<int, Note> notes;
+    const Rect b = layout_->bounds();
+    for (const Key& k : layout_->keysIn({b.x - 1, b.y - 1, b.w + 2, b.h + 2}))
+        if (k.playable) notes.emplace(k.note.id, k.note);
+    return notes;
+}
+
+// What's held (latched, and kept by Hold), before a change that would
+// release it: latched notes are let go now, out of the arpeggiator's pool
+// even with Hold, so the change finds nothing latched. What Hold kept stays
+// where it is unless the change empties the pool.
+KeyboardApp::HeldCarry KeyboardApp::takeHeld() {
+    HeldCarry carry{heldNow(), {}, applied_.layout.kind, applied_.arp.enabled};
+    parked_.clear();
+    if (carry.held.empty()) return carry;
+    carry.notes = playableNotes();
+    performer_.releaseAllLatched(true);
+    return carry;
+}
+
+// The notes takeHeld() took, on the keys as they are now: latched again
+// (struck afresh, so at the new tuning or outputs), and what Hold kept put
+// back in the pool if the change emptied it. With the arpeggiator off,
+// what was latched through it is parked instead, silent, and latched into
+// it once it's on again. Tuning-based layouts name a
+// note by its step, so a step stays held as the tuning or layout changes;
+// becoming custom (or the other way) renames them, so there a note is found
+// by its group, channel and number. A note no key plays any more goes.
+void KeyboardApp::giveBackHeld(const HeldCarry& carry) {
+    if (carry.held.empty()) return;
+    const std::map<int, Note> notes = playableNotes();
+    const bool sameNames = (carry.kind == LayoutKind::Custom) == (settings_.layout.kind == LayoutKind::Custom);
+    auto find = [&](int id) -> const Note* {
+        if (sameNames) {
+            const auto it = notes.find(id);
+            return it != notes.end() ? &it->second : nullptr;
+        }
+        const auto old = carry.notes.find(id);
+        if (old == carry.notes.end()) return nullptr;
+        for (const auto& [newId, n] : notes)
+            if (n.group == old->second.group && n.channel == old->second.channel && n.number == old->second.number)
+                return &n;
+        return nullptr;
+    };
+    for (const auto& h : carry.held) {
+        const Note* note = find(h.id);
+        if (!note) continue;
+        if (h.latched && !settings_.arp.enabled && (h.parked || carry.arpOn)) {
+            parked_.push_back({note->id, h.velocity, true, h.rest, true});
+        } else if (h.latched) {
+            performer_.latch(*note, h.velocity);
+            arp_.setRest(note->id, h.rest);   // in its pool if it's on
+        } else if (settings_.arp.hold && !arp_.inPool(note->id)) {
+            arp_.keep(*note, h.velocity, h.rest);
+        }
+    }
+}
+
+bool KeyboardApp::isParked(int id) const {
+    return std::any_of(parked_.begin(), parked_.end(), [&](const Document::HeldNote& h) { return h.id == id; });
 }
 
 void KeyboardApp::restoreSession() {
@@ -603,6 +672,18 @@ void KeyboardApp::flush() {
 
 // Apply what the settings bar (or a document) changed.
 void KeyboardApp::applySettings() {
+    const bool keysChanged = !(settings_.tuning == applied_.tuning) || !(settings_.layout == applied_.layout);
+    const bool rowsChanged = !keysChanged && settings_.layout.kind == LayoutKind::Tiled && !animating() &&
+                             tiledRowsFor(viewport_.screen.h) != settings_.layout.tiledRows;
+    // What's held carries over every change that releases it, struck again
+    // after, but a new EDO: its steps are other notes.
+    HeldCarry carry;
+    if (settings_.tuning.edo != applied_.tuning.edo)
+        parked_.clear();
+    else if (doc_.destination != appliedDestination_ || !(settings_.output == applied_.output) ||
+             settings_.arp.enabled != applied_.arp.enabled || keysChanged || rowsChanged)
+        carry = takeHeld();
+
     // A new destination or publishing starts from silence: notes held now
     // would never get their note-off there.
     if (doc_.destination != appliedDestination_) {
@@ -630,7 +711,6 @@ void KeyboardApp::applySettings() {
         arp_.setConfig(settings_.arp);
     }
     if (!(doc_.knobs == controls_.knobs())) controls_.setKnobs(doc_.knobs);
-    const bool keysChanged = !(settings_.tuning == applied_.tuning) || !(settings_.layout == applied_.layout);
     if (!(settings_.play == applied_.play) || settings_.output.midi1Expression != applied_.output.midi1Expression)
         performer_.setConfig(playConfig());
     if (settings_.play.glideTime != applied_.play.glideTime) slew_.setTime(settings_.play.glideTime);
@@ -643,11 +723,11 @@ void KeyboardApp::applySettings() {
                               settings_.layout.kind != LayoutKind::Custom);
         arp_.stop();   // what Hold kept was the old keys' notes
         rebuild(newKeys);
-    } else if (settings_.layout.kind == LayoutKind::Tiled && !animating() &&
-               tiledRowsFor(viewport_.screen.h) != settings_.layout.tiledRows) {
+    } else if (rowsChanged) {
         rebuild(false);   // the window or zoom changed how many rows fit
     }
     applied_ = settings_;
+    giveBackHeld(carry);
 }
 
 // --- Documents ----------------------------------------------------------------------
@@ -1082,8 +1162,8 @@ void KeyboardApp::drawKeyboard(ImDrawList* list) {
     std::vector<Slash> slashes;
     for (const Key& k : keys) {
         // The arpeggiator's step, played or an octave copy, is a dot over the
-        // key's own colour; what its Hold keeps shows latched.
-        const bool held = arp_.heldByHold(k.note.id);
+        // key's own colour; what its Hold keeps, or is parked, shows latched.
+        const bool held = arp_.heldByHold(k.note.id) || isParked(k.note.id);
         const bool stepping = arp_.sounding(k.note.id);
         const ScaleMark mark = marks.empty() ? ScaleMark::Off
                                              : marks[std::size_t(((k.step % int(marks.size())) + int(marks.size())) %
@@ -2291,13 +2371,14 @@ void KeyboardApp::drawArpeggiator() {
     ImGui::SameLine(left + 2 * (col + gap));
     // Clear lets go of what's latched (Shift, or the toolbar's Latch) too:
     // the latches let go first, so Hold keeps them, then it all goes.
-    ImGui::BeginDisabled(arp_.heldNotes().empty() && !performer_.hasLatched());
+    ImGui::BeginDisabled(arp_.heldNotes().empty() && !performer_.hasLatched() && parked_.empty());
     if (ImGui::Button("Clear##arp", {col, 0})) {
         performer_.releaseAllLatched();
         arp_.stop();
+        parked_.clear();
     }
     ImGui::EndDisabled();
-    ImGui::SetItemTooltip("Let go of the notes Hold keeps, and those latched");
+    ImGui::SetItemTooltip("Let go of the notes Hold keeps, those latched, and those set aside while it's off");
 
     const float combosTop = ImGui::GetCursorPosY();
     captionedCombo("Pattern", "##pattern", a.pattern, kPatterns, left, half, pink);

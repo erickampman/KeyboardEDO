@@ -368,7 +368,9 @@ As KeyEDO's routing menu, through uw-core's `MidiOutput` (`src/app/MidiTargets.*
   appears. One that disappears is reopened when it comes back.
 - Notes go out right after each batch of input events, before drawing.
 - Changing the destination, publishing, or the MIDI settings releases what's
-  held first; quitting sends note-offs and All Notes Off.
+  held first, where it was sounding; what's latched or kept by Hold is then
+  struck again where it goes now ("Held notes across changes"). Quitting
+  sends note-offs and All Notes Off.
 - Known gap: the bend-range setup goes out when a target opens, so a
   receiver that connects to the published source later misses it (as with
   KeyEDO). Since milestone 11a a peer that sends UMP discovery to the
@@ -662,8 +664,13 @@ As built (2026-10-15):
   Management resets it. A glide moves the held note's pitch, and its
   sounding step's.
 - **Turning it on or off** releases what's held first, through the path it
-  was played on, then starts empty, so nothing is left stuck (KeyEDO's
-  reason for its All Notes Off there).
+  was played on, so nothing is left stuck (KeyEDO's reason for its All
+  Notes Off there). Turned on, the notes latched straight out are latched
+  again into the pool. Turned off, those latched through it are **parked**:
+  silent, drawn latched as what Hold keeps is, and latched into it again
+  when it's turned on, so a pattern needn't be pressed again. Striking a
+  parked key plays it, and it's no longer parked. Clear, All Notes Off and
+  Escape let them go; documents save them.
 - Auditioning in the custom layout editor goes straight to the outputs, not
   through the arpeggiator.
 - **Drawing:** the key the step is playing, a played note or an octave
@@ -1145,3 +1152,25 @@ a file without it is diamonds.
   diamond piano's after an E-F or B-C).
 - A diamond's hit test now uses its half height as well as its half width,
   as it's drawn (custom keys of unequal width and height).
+
+## Held notes across changes
+
+Changing a setting doesn't end what's held: latched notes, and what the
+arpeggiator's Hold keeps, carry over a change of tuning (but EDO steps),
+layout, key shape, output, destination, publishing, the arpeggiator on or
+off, and a resize that changes Tiled's rows. Each is released as it was
+sounding and struck again after the change, so it sounds at the new tuning
+and goes to the new outputs; with Hold, the pool keeps its order and rests.
+Keys under a finger or computer key are released, as before.
+
+- **EDO steps** is the exception: the steps are other notes, so what's held
+  is released, parked notes too.
+- **The arpeggiator off** doesn't strike what was latched through it out
+  as a chord: it's parked ("Arpeggiator", turning it on or off).
+- A held note is its step on the tuning-based layouts (Piano, Tiled), so
+  changing the origin note or octave transposes what's held with it.
+  Converting to custom keeps a note by its group, channel and number, as
+  custom keys name notes by those. A note no key plays any more goes.
+- Switching, opening or adding a layout, or a new document, still releases
+  what's held (the author's choice); Clear, All Notes Off, Escape, turning
+  Latch off and Hold off do as they did.

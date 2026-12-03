@@ -115,6 +115,25 @@ void testLatchThroughHold() {
 }
 
 // What a session saves, and latching again as it restores.
+// Latched notes let go together (as the app does before a change it carries
+// them over): out of the arpeggiator's pool, Hold or not.
+void testLetGoLatched() {
+    Rig r;
+    double now = 0;
+    Arpeggiator arp(r.sink, [&] { return now; });
+    arp.setConfig({.enabled = true, .hold = true});
+    Performer performer(arp);
+    performer.setLayout(r.layout.get());
+    performer.latch(r.tuning.note(0), 0xFFFF);
+    performer.latch(r.tuning.note(3), 0xFFFF);
+    performer.releaseAllLatched(true);
+    CHECK(!performer.hasLatched() && !arp.inPool(0) && !arp.inPool(3) && !arp.running());
+    // Released the usual way, Hold keeps them.
+    performer.latch(r.tuning.note(0), 0xFFFF);
+    performer.releaseAllLatched();
+    CHECK(arp.heldByHold(0));
+}
+
 void testLatchedNotes() {
     Rig r;
     r.performer.setConfig({.velocity = 1234});
@@ -436,6 +455,7 @@ int main() {
     testMultitouchAndSharedSteps();
     testLatch();
     testLatchThroughHold();
+    testLetGoLatched();
     testLatchedNotes();
     testGlide();
     testFixedPerNote();

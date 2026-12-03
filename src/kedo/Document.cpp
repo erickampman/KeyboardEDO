@@ -473,13 +473,14 @@ std::optional<Document> loadBundle(const fs::path& path, std::string* error) {
             knob.label = k.value("label", std::string());
         }
     // [id, velocity] kept by Hold, [id, velocity, true] latched; a fourth
-    // true, a rest.
+    // true, a rest; a fifth, parked while the arpeggiator is off.
     if (const auto it = j.find("held"); it != j.end() && it->is_array())
         for (const auto& h : *it)
             if (h.is_array() && h.size() >= 2 && h[0].is_number_integer() && h[1].is_number_integer())
                 d.held.push_back({h[0].get<int>(), std::uint16_t(std::clamp(h[1].get<int>(), 0, 0xFFFF)),
                                   h.size() > 2 && h[2].is_boolean() && h[2].get<bool>(),
-                                  h.size() > 3 && h[3].is_boolean() && h[3].get<bool>()});
+                                  h.size() > 3 && h[3].is_boolean() && h[3].get<bool>(),
+                                  h.size() > 4 && h[4].is_boolean() && h[4].get<bool>()});
     if (const auto it = j.find("scale"); it != j.end() && it->is_object()) {
         // By name, so a scale added to the menu later moves no saved one.
         d.scale.scale = it->value("name", std::string());
@@ -562,8 +563,9 @@ bool saveDocument(const std::string& pathText, const Document& document, std::st
         json held = json::array();
         for (const auto& h : document.held) {
             json note = {h.id, h.velocity};
-            if (h.latched || h.rest) note.push_back(h.latched);
-            if (h.rest) note.push_back(true);
+            if (h.latched || h.rest || h.parked) note.push_back(h.latched);
+            if (h.rest || h.parked) note.push_back(h.rest);
+            if (h.parked) note.push_back(true);
             held.push_back(note);
         }
         j["held"] = held;

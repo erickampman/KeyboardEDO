@@ -110,7 +110,9 @@ public:
     // Hold keeps them. Notes a pointer holds are left to the pointer.
     void setHoverAlso(std::function<std::vector<int>()> also) { hoverAlso_ = std::move(also); }
 
-    void releaseAllLatched();
+    // letGo: NoteSink::letGo rather than noteOff, so Hold doesn't keep
+    // them (the app lets them go to latch them again after a change).
+    void releaseAllLatched(bool letGo = false);
     void releaseAll();
 
     // For drawing, by Note::id: whether a note is sounding (under a pointer or

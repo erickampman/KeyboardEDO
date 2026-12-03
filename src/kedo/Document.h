@@ -81,6 +81,9 @@ struct Document {
         std::uint16_t velocity = 0;
         bool latched = false;
         bool rest = false;
+        // Latched through the arpeggiator, set aside silent while it's off,
+        // to be latched into it again when it's turned on.
+        bool parked = false;
         bool operator==(const HeldNote&) const = default;
     };
     std::vector<HeldNote> held;

@@ -277,9 +277,9 @@ void Performer::keyUp(int key, Modifiers mods) {
 
 // --- Releasing ---------------------------------------------------------------------
 
-void Performer::releaseAllLatched() {
+void Performer::releaseAllLatched(bool letGo) {
     latched_.clear();
-    for (const int id : std::exchange(latchOrder_, {})) release(id);
+    for (const int id : std::exchange(latchOrder_, {})) release(id, letGo);
 }
 
 std::vector<std::pair<int, std::uint16_t>> Performer::latchedNotes() const {
