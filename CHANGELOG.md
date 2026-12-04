@@ -27,6 +27,9 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ### Fixed
 
+- Two-finger scrolling on a Mac trackpad follows the fingers, keeping to the direction each
+  swipe starts in: it moved the view three times as far, and stuttered when a keyboard that
+  fits the window's height turned some of a swipe sideways and not the rest.
 - A custom diamond key wider than it is tall (or taller than wide) now responds over the
   whole of its drawn shape.
 

@@ -57,7 +57,7 @@ The line under the toolbar sums up what's playing: the EDO, the origin note, the
 
 **The settings panel** has sections that fold by their titles: **Layouts**, **Tuning**, **Layout**, **Keys** (custom layouts), **View**, **Playing**, **MIDI** and **File**. In Play mode it shows only Layouts, View and File.
 
-**Moving around the keyboard:** the scroll wheel scrolls (sideways, when the whole keyboard fits top to bottom), Shift-wheel scrolls sideways, and Cmd- or Ctrl-wheel or a pinch zooms. Cmd-= and Cmd-- zoom too, and Cmd-0 goes back to 100%. Under **View** in Settings, **Reset View** puts it back, and **−** and **+** zoom. While the keyboard is locked, none of these move it.
+**Moving around the keyboard:** the scroll wheel scrolls (sideways, when the whole keyboard fits top to bottom), Shift-wheel scrolls sideways, two fingers on a trackpad scroll the way a swipe starts, and Cmd- or Ctrl-wheel or a pinch zooms. Cmd-= and Cmd-- zoom too, and Cmd-0 goes back to 100%. Under **View** in Settings, **Reset View** puts it back, and **−** and **+** zoom. While the keyboard is locked, none of these move it.
 :::
 
 ::: {.callout .callout-note .card}

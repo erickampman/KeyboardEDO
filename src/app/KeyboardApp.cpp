@@ -37,6 +37,7 @@ double steadySeconds() {
 constexpr float kMonitorHeight = 170;
 constexpr size_t kMonitorLines = 1000;
 constexpr double kWheelPoints = 30;   // scroll distance per wheel unit
+constexpr double kTrackpadPoints = 10;   // per trackpad unit: SDL gives a tenth of its points
 constexpr double kZoomStep = 1.25;    // the zoom buttons' and keys' factor
 
 ImU32 color(const Rgb& c, float alpha = 1) { return ImGui::ColorConvertFloat4ToU32({c.r, c.g, c.b, alpha}); }
@@ -570,6 +571,16 @@ void KeyboardApp::handleEvent(const SDL_Event& e) {
         // SDL's wheel values already follow the system's scroll direction
         // ("natural" on the Mac); moving the view by them makes the content
         // follow the fingers. (The author found the opposite sign backwards.)
+        // A trackpad's are its points over 10 (SDL's Cocoa backend): the view
+        // moves as far as the fingers, both ways at once, as they go.
+        // Each gesture keeps to the axis it started on (ScrollAxis.h).
+        if (mac::lastScrollPrecise()) {
+            const bool across = scrollAxis_.axisFor(e.wheel.x, e.wheel.y, SDL_NS_TO_MS(e.wheel.timestamp)) ==
+                                ScrollAxis::Axis::Horizontal;
+            if (across) viewport_.scrollBy(e.wheel.x * kTrackpadPoints, 0);
+            else viewport_.scrollBy(0, e.wheel.y * kTrackpadPoints);
+            break;
+        }
         double dx = e.wheel.x * kWheelPoints, dy = e.wheel.y * kWheelPoints;
         // A keyboard that fits vertically scrolls sideways with a plain wheel;
         // one that doesn't (Octave columns), with Shift held, as is usual.

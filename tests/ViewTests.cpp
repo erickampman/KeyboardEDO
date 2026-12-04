@@ -5,6 +5,7 @@
 #include "Check.h"
 #include "kedo/KeyStyle.h"
 #include "kedo/Scales.h"
+#include "kedo/ScrollAxis.h"
 #include "kedo/Synopsis.h"
 #include "kedo/UmpOutput.h"
 #include "kedo/UmpText.h"
@@ -236,8 +237,31 @@ void testSynopsis() {
 
 } // namespace
 
+// A trackpad's two-finger scroll keeps to the axis it started on.
+void testScrollAxis() {
+    using Axis = ScrollAxis::Axis;
+    ScrollAxis a;
+    std::uint64_t t = 1000;
+    bool vertical = true;
+    // A vertical drag, as a trackpad sends it: a little sideways in most
+    // events, sometimes more sideways than up for one event.
+    const double drag[][2] = {{0.05, 0.4}, {0.2, 0.9}, {0.3, 1.2}, {0.4, 0.3}, {0.1, 0.8}, {0.25, 0.0}, {0.02, 0.1}};
+    for (const auto& e : drag) vertical = a.axisFor(e[0], e[1], t += 16) == Axis::Vertical && vertical;
+    CHECK(vertical);
+    t += 400;   // a pause: a new gesture
+    bool sideways = a.axisFor(0.8, 0.1, t) == Axis::Horizontal;
+    for (const auto& e : drag) sideways = a.axisFor(e[1], e[0], t += 16) == Axis::Horizontal && sideways;
+    CHECK(sideways);
+    t += 400;
+    CHECK(a.axisFor(0.5, 0.5, t) == Axis::Vertical);             // a tie starts vertical
+    CHECK(a.axisFor(1, 0, t += 30) == Axis::Horizontal);         // a whole unit the other way switches it
+    CHECK(a.axisFor(0, 0.4, t += 30) == Axis::Horizontal);       // a stray fraction doesn't
+    CHECK(a.axisFor(0, 0, t += 30) == Axis::Horizontal);         // nor nothing
+}
+
 int main() {
     testViewport();
+    testScrollAxis();
     testKeyLook();
     testScaleMarks();
     testUmpText();

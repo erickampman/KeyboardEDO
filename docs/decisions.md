@@ -1038,6 +1038,14 @@ How it's set up:
   for zoom 1 zoom about the keyboard's centre (2026-10-13: the author found
   no way to scroll Octave columns sideways or zoom with a plain mouse; the
   panel now says how).
+  A trackpad's two-finger scroll (2026-12-03: the author found it poor) moves
+  the view as far as the fingers, with no turning to sideways: the wheel's
+  30 points a unit made it race at three times the fingers, and turning only
+  the events with no sideways part made it stutter. Each gesture keeps to
+  the axis it started on (`ScrollAxis.h`, taken from Umpire's grid, at the
+  author's suggestion: scrolling both ways at once still felt odd). SDL doesn't say which device scrolled, so on the Mac
+  `MacTouch.mm` notes macOS's `hasPreciseScrollingDeltas` for each scroll
+  (a trackpad or Magic Mouse); elsewhere every scroll is a wheel's.
 - **Fonts:** ImGui's built-in vector font, and Cousine (from ImGui's
   `misc/fonts`, embedded at configure time) for the MIDI monitor.
 - **Redraw on demand:** the loop waits for events, draws a few frames after

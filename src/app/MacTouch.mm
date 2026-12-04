@@ -14,6 +14,7 @@ std::set<SDL_FingerID> gDown;   // fingers pushed down and not yet up
 bool gLog = false;              // KEDO_TOUCH_LOG=1: what arrives, on stderr
 
 SDL_WindowID gWindow = 0;
+bool gPrecise = false;          // the last scroll's deltas were precise
 
 void pushFinger(SDL_EventType type, SDL_FingerID finger, float x, float y) {
     SDL_Event e{};
@@ -105,6 +106,14 @@ void attach(SDL_Window* window) {
     recognizer.allowedTouchTypes = NSTouchTypeMaskDirect;
     [view addGestureRecognizer:recognizer];
 
+    // Each scroll, before SDL's view has it: SDL turns it into a wheel event
+    // there, read after this has noted whether it was a trackpad's.
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel
+                                          handler:^NSEvent*(NSEvent* event) {
+                                              gPrecise = event.hasPreciseScrollingDeltas;
+                                              return event;
+                                          }];
+
     // Switching away mid-touch: those touches end elsewhere.
     for (NSNotificationName n : {NSApplicationDidResignActiveNotification, NSWindowDidResignKeyNotification})
         [[NSNotificationCenter defaultCenter] addObserverForName:n
@@ -112,5 +121,7 @@ void attach(SDL_Window* window) {
                                                            queue:nil
                                                       usingBlock:^(NSNotification*) { cancelAll(); }];
 }
+
+bool lastScrollPrecise() { return gPrecise; }
 
 }   // namespace kedo::app::mac

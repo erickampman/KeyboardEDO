@@ -18,6 +18,7 @@
 #include "kedo/Arpeggiator.h"
 #include "kedo/Controls.h"
 #include "kedo/Document.h"
+#include "kedo/ScrollAxis.h"
 #include "kedo/Preferences.h"
 #include "kedo/KeyStyle.h"
 #include "kedo/Layout.h"
@@ -257,6 +258,7 @@ private:
     bool lassoing_ = false;           // a drag from empty space: a rectangle selects
     Point lassoFrom_, lassoTo_;       // its corners, in layout units
     std::set<int> lassoBase_;         // the selection it adds to (Shift), else none
+    ScrollAxis scrollAxis_;           // a trackpad gesture's axis
     bool shiftDown_ = false;          // from Shift's own key events, beside SDL's modifier state
     bool snap_ = true;
     bool halfGrid_ = false;           // snap to half the grid step

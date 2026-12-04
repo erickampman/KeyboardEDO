@@ -12,7 +12,11 @@
 // When macOS takes touches for a gesture of its own, or the app loses the
 // screen, every finger still down is cancelled.
 //
-// Elsewhere, attach() does nothing.
+// It also notes whether the last scroll came from a trackpad (or a Magic
+// Mouse): macOS says its deltas are precise, in points, which SDL doesn't
+// pass on (decisions.md, "UI: SDL3 and Dear ImGui").
+//
+// Elsewhere, attach() does nothing and every scroll is a wheel's.
 
 #include <SDL3/SDL.h>
 
@@ -23,8 +27,11 @@ inline constexpr SDL_TouchID kTouchID = 0x6b65646f746368ULL;   // "kedotch"
 
 #ifdef __APPLE__
 void attach(SDL_Window* window);
+// Whether the last scroll's deltas were precise: a trackpad's, not a wheel's.
+bool lastScrollPrecise();
 #else
 inline void attach(SDL_Window*) {}
+inline bool lastScrollPrecise() { return false; }
 #endif
 
 }   // namespace kedo::app::mac
