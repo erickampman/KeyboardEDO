@@ -101,6 +101,7 @@ private:
     void resetEditor();
     void editPress(Point screen, bool shift, bool doubleClick);
     void editDrag(Point screen);
+    void lassoTo(Point screen);   // the lasso's far corner: selects what it touches
     bool editKey(const SDL_KeyboardEvent& key);   // true if it was the editor's
     void pushUndo();
     void undo();
@@ -253,6 +254,9 @@ private:
     Point dragFrom_;                  // where the drag began, in layout units
     int dragAnchor_ = -1;             // the key grabbed: it snaps, the others follow
     std::vector<Point> dragOrigins_;  // the selected keys' centres when it began
+    bool lassoing_ = false;           // a drag from empty space: a rectangle selects
+    Point lassoFrom_, lassoTo_;       // its corners, in layout units
+    std::set<int> lassoBase_;         // the selection it adds to (Shift), else none
     bool shiftDown_ = false;          // from Shift's own key events, beside SDL's modifier state
     bool snap_ = true;
     bool halfGrid_ = false;           // snap to half the grid step

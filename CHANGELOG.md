@@ -12,6 +12,8 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
   each key then touches its neighbours to the right and left too. Saved in the document.
 - Custom layouts keep the shape of the layout they were converted from, and each key's
   **Shape** can be changed in the inspector. New keys take the selected key's shape.
+- Lasso selection in the custom layout editor: drag across empty space to select every key
+  the rectangle touches. Shift-drag adds them to the selection.
 
 ### Changed
 

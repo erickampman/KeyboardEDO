@@ -52,6 +52,34 @@ bool enumCombo(const char* label, E& value, const char* const (&names)[N], float
     return changed;
 }
 
+// Whether a key's outline (a convex polygon) and `r` overlap: they don't if
+// some axis separates them, either of r's or a normal to one of the edges.
+bool touches(const std::vector<Point>& outline, const Rect& r) {
+    if (outline.empty()) return false;
+    const Point box[4] = {{r.x, r.y}, {r.right(), r.y}, {r.right(), r.bottom()}, {r.x, r.bottom()}};
+    auto separated = [&](Point axis) {
+        double lo1 = 1e300, hi1 = -1e300, lo2 = 1e300, hi2 = -1e300;
+        for (const Point& p : outline) {
+            const double d = p.x * axis.x + p.y * axis.y;
+            lo1 = std::min(lo1, d);
+            hi1 = std::max(hi1, d);
+        }
+        for (const Point& p : box) {
+            const double d = p.x * axis.x + p.y * axis.y;
+            lo2 = std::min(lo2, d);
+            hi2 = std::max(hi2, d);
+        }
+        return hi1 < lo2 || hi2 < lo1;
+    };
+    if (separated({1, 0}) || separated({0, 1})) return false;
+    for (std::size_t i = 0; i < outline.size(); ++i) {
+        const Point& a = outline[i];
+        const Point& b = outline[(i + 1) % outline.size()];
+        if (separated({b.y - a.y, a.x - b.x})) return false;
+    }
+    return true;
+}
+
 } // namespace
 
 KeyboardApp::KeyboardApp(SDL_Window* window, ImFont* monoFont, ImFont* brandFont, ImFont* uiFont,
@@ -135,7 +163,7 @@ void KeyboardApp::arpLoop() {
 
 bool KeyboardApp::animating() const {
     std::lock_guard lock(playLock_);
-    return !pointers_.empty() || mouseDown_ || dragging_ || auditionId_.has_value() || arp_.running() ||
+    return !pointers_.empty() || mouseDown_ || dragging_ || lassoing_ || auditionId_.has_value() || arp_.running() ||
            slew_.running();
 }
 
@@ -486,11 +514,12 @@ void KeyboardApp::handleEvent(const SDL_Event& e) {
             if (performer_.hovering()) performer_.hoverMove(viewport_.toLayout(mouseAt_));
         }
         if (dragging_) editDrag({e.motion.x, e.motion.y});
+        else if (lassoing_) lassoTo({e.motion.x, e.motion.y});
         else if (mouseDown_ && e.motion.which != SDL_TOUCH_MOUSEID)
             performer_.pointerMove(0, dragPoint({e.motion.x, e.motion.y}));
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (dragging_ && e.button.button == SDL_BUTTON_LEFT) dragging_ = false;
+        if ((dragging_ || lassoing_) && e.button.button == SDL_BUTTON_LEFT) dragging_ = lassoing_ = false;
         else if (mouseDown_ && e.button.which != SDL_TOUCH_MOUSEID && e.button.button == SDL_BUTTON_LEFT) {
             performer_.pointerUp(0, modifiers());
             mouseDown_ = false;
@@ -604,7 +633,7 @@ void KeyboardApp::handleEvent(const SDL_Event& e) {
         for (const int code : heldKeys_) performer_.keyUp(code);
         heldKeys_.clear();
         assigning_ = false;
-        dragging_ = false;
+        dragging_ = lassoing_ = false;
         shiftDown_ = false;   // its release goes elsewhere
         break;
     default:
@@ -637,7 +666,7 @@ void KeyboardApp::frame() {
     }
     if (!editingKeys()) {
         selected_.clear();
-        dragging_ = false;
+        dragging_ = lassoing_ = false;
     }
     applySettings();
     {
@@ -843,7 +872,7 @@ void KeyboardApp::setEditing(bool on) {
 // A layout shown afresh: nothing selected, nothing to undo.
 void KeyboardApp::resetEditor() {
     selected_.clear();
-    dragging_ = false;
+    dragging_ = lassoing_ = false;
     undo_.clear();
     redo_.clear();
 }
@@ -912,9 +941,17 @@ void KeyboardApp::editPress(Point screen, bool shift, bool doubleClick) {
             if (*it < int(custom->keys().size()) && custom->keys()[*it].contains(at)) index = *it;
     if (index < 0)
         if (const auto key = layout_->keyAt(at)) index = key->row;   // CustomLayout: the key's index
+    // Empty space: a double click adds a key; a drag lassos keys, adding
+    // them to the selection with Shift.
     if (index < 0) {
-        if (doubleClick) addKeyAt(at);
-        else if (!shift) selected_.clear();
+        if (doubleClick) {
+            addKeyAt(at);
+            return;
+        }
+        if (!shift) selected_.clear();
+        lassoing_ = true;
+        lassoBase_ = selected_;
+        lassoFrom_ = lassoTo_ = at;
         return;
     }
     if (shift) {
@@ -979,6 +1016,18 @@ bool KeyboardApp::editKey(const SDL_KeyboardEvent& key) {
     case SDLK_DOWN: nudge(0, up); return true;
     default: return false;
     }
+}
+
+// Everything the rectangle from where the lasso began to `screen` touches is
+// selected, with what was selected before it if it began with Shift.
+void KeyboardApp::lassoTo(Point screen) {
+    lassoTo_ = viewport_.toLayout(screen);
+    const Rect r{std::min(lassoFrom_.x, lassoTo_.x), std::min(lassoFrom_.y, lassoTo_.y),
+                 std::abs(lassoTo_.x - lassoFrom_.x), std::abs(lassoTo_.y - lassoFrom_.y)};
+    selected_ = lassoBase_;
+    if (const auto* custom = dynamic_cast<const CustomLayout*>(layout_.get()))
+        for (const Key& k : custom->keys())
+            if (touches(k.outline(), r)) selected_.insert(k.row);   // CustomLayout: the key's index
 }
 
 // A new key at `at` (snapped): the selected key's pitch a step up, or the
@@ -1255,6 +1304,13 @@ void KeyboardApp::drawKeyboard(ImDrawList* list) {
     for (const Dot& d : dots) {
         list->AddCircleFilled(d.at, d.radius, ImGui::ColorConvertFloat4ToU32(ui::colour::kPink));
         list->AddCircle(d.at, d.radius, IM_COL32(60, 20, 40, 255), 0, std::max(1.0f, d.radius * 0.18f));
+    }
+    // The lasso, in the selection's blue.
+    if (lassoing_ && editingKeys()) {
+        const ImVec2 a = vec(viewport_.toScreen(lassoFrom_)), b = vec(viewport_.toScreen(lassoTo_));
+        const ImVec2 lo{std::min(a.x, b.x), std::min(a.y, b.y)}, hi{std::max(a.x, b.x), std::max(a.y, b.y)};
+        list->AddRectFilled(lo, hi, IM_COL32(40, 150, 255, 40));
+        list->AddRect(lo, hi, IM_COL32(40, 150, 255, 220), 0, 0, 1.0f);
     }
     list->PopClipRect();
 }

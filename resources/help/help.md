@@ -132,7 +132,7 @@ The steps for the chosen generator are shown under it. **Tile colour** colours t
 ::: {.callout .callout-note .card}
 ## Custom Layouts {#custom}
 A custom layout is a set of diamond or hexagonal keys, each with its own place, pitch, note number and look. Edit one in **Edit** mode, under **Keys** in Settings. While you edit, a click selects a key instead of playing it, and each change sounds the key briefly.
-- **Select**: click a key; Shift-click to add or remove one; click empty space to select none; Cmd-A selects all.
+- **Select**: click a key; Shift-click to add or remove one; drag across empty space to select every key the rectangle touches (Shift-drag adds them to the selection); click empty space to select none; Cmd-A selects all.
 - **Move**: drag the selected keys, or use the arrow keys (Shift moves four times as far). **Snap to grid** keeps keys aligned; **Half steps** snaps to half the grid, between keys.
 - **Add key**: adds a key in the middle of the view, or double-click empty space. It's a step above the selected key, if there is one, and the same shape.
 - **Snap to grid** follows the shape of the key you move, so hexagons line up as they do in a tiled layout.
