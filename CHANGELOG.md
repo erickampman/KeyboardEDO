@@ -5,6 +5,8 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-08
+
 ### Added
 
 - Hexagonal keys: **Key shape** (Layout, in Edit mode) draws the tiled layouts and the diamond
