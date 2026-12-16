@@ -23,11 +23,21 @@ What the app is built with besides code, and where each came from.
   Reserved Font Name, so a modified version of the font can't be called
   that.
 
-- `help/help.md`: the help page's source, in Markdown Web Writer's dialect
-  (cards, disclosures, `(#anchor)` lines). `help/help.html` is its export,
-  with the CSS embedded, made in Markdown Web Writer by the author: export it
-  again after editing `help.md`. The build installs it with the logo beside it
-  as `Unlikelyware.png`, the name the page uses.
+- `help/help.md`: the help page, in pandoc's Markdown (`commonmark_x`:
+  fenced divs for the cards and disclosures, `{#anchor}` headings). The app
+  shows it in its own Help window; the build copies it, with the logo beside
+  it as `Unlikelyware.png` (the name the page uses), beside the executable
+  and into the Mac bundle. `help/help.html` is the same page for the web, not
+  installed: after editing `help.md`, generate it again with pandoc and the
+  Unlikelyware products' shared template (in Dev-Audio, beside Dev-MIDI),
+  which embeds its `help.css`. From the repository's root:
+
+  ```bash
+  pandoc -f commonmark_x-smart -t html5 \
+    --template ../../Dev-Audio/Shared/Help/help-template.html \
+    --metadata pagetitle=help-KeyboardEDO \
+    resources/help/help.md -o resources/help/help.html
+  ```
 
 - `fonts/DejaVuSans-Latin.ttf`: the bar's and Settings' font, the plugins'
   DejaVu Sans (2.37, Ubuntu's fonts-dejavu-core), cut to Latin, general
