@@ -164,8 +164,8 @@ editor app: decided 2026-10-13, "Documents with several layouts"):
   are what a converted 12-EDO piano is made of. No hexagons. (Superseded:
   no rectangles, below, and hexagons since 2026-12-01, "Hexagons".)
 - **Selecting:** in Edit mode a click on a custom layout's key selects it
-  (Shift adds to the selection) rather than playing it; auditioning is the
-  inspector's, and playing is Play mode's. A generated layout's keys still
+  (Shift adds to the selection) rather than playing it, and auditions it
+  (the 400 ms note below; 2026-12-12); holding and gliding are Play mode's. A generated layout's keys still
   play in Edit mode.
 - **Snapping:** key centres to a square grid of half a diamond's width (the
   generated diamond layouts' centres lie on it, and their neighbours share
@@ -175,6 +175,13 @@ editor app: decided 2026-10-13, "Documents with several layouts"):
   note number, so a converted layout plays exactly what it did. In the file
   the layout says it's Tiled (`keyLayoutViewType` 1), with its keys in
   `customKeys`, so KeyEDO opens it as something rather than failing.
+- **Reset keys** (the author, 2026-12-12): in Edit mode, under Layout, a
+  custom layout's keys can go back to what converting made them: the
+  generated layout's places and default sizes, pitches, numbers and looks,
+  in the document's EDO now, with its generator, shape and range. Keys
+  added are gone; Undo brings the edits back. The layout remembers what it
+  was converted from (`customFrom` in the file, "piano" or "tiled", ours);
+  keys from scratch, or a file from before, ask which.
 - **As built** (session 1, 2026-10-13): `CustomKey` in `LayoutConfig`, so
   editing keys rebuilds the keyboard as any setting does; `CustomLayout`
   (`src/kedo/CustomLayout.*`). Keys of one note number, group and channel
@@ -185,6 +192,15 @@ editor app: decided 2026-10-13, "Documents with several layouts"):
   converted layout's grey, unplayable tiles aren't kept. Converting keeps
   the view; the Layout menu's "Custom" starts from whatever keys the layout
   had (none at first).
+- **New keys keep the view** (the author, 2026-12-12): switching layout,
+  converting, a new EDO or key shape, and Reset keys keep the zoom, and the
+  key nearest the view's centre is replaced by the new key of the nearest
+  pitch at the same place on screen (of several, the one nearest the same
+  place in the layout), so roughly the same notes stay in view. It was a
+  reset to zoom 1 at the lowest keys, and converting the 12-EDO piano,
+  whose diamonds lie elsewhere, left the view on nothing. Keys a different
+  size (the piano's 36-point white keys, a diamond's 85) show more or fewer
+  notes at the same zoom. Editing a key's values doesn't move the view.
 - **No rectangles** (the author, 2026-10-13): custom keys are all diamonds
   (or hexagons, since 2026-12-01: "Hexagons");
   converting the 12-EDO piano gives the diamond piano's arrangement of its
@@ -223,8 +239,8 @@ editor app: decided 2026-10-13, "Documents with several layouts"):
     diamond, 100% the default: the author, 2026-10-13), label and the line
     under it, "Label from pitch". A suggested number and a label that was
     the old note's name follow a pitch change.
-  - Auditioning: a pitch, number or route change sounds the key's note for
-    400 ms through the outputs.
+  - Auditioning: a pitch, number or route change, or a click selecting the
+    key, sounds the key's note for 400 ms through the outputs.
   - While editing keys the view isn't clamped to them (it would slide keys
     from under the pointer, and leave no room to add); Reset View still
     finds them. Snapping is to the grid of half a diamond's width, or half

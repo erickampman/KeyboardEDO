@@ -99,7 +99,7 @@ Under **Layout** in Settings (Edit mode), choose **Piano**, **Tiled** or **Custo
 
 **Key shape** draws the diamond piano and tiled layouts with **Diamonds** or **Hexagons**. Every key plays the same note either way; only the shapes change. Hexagons are taller, so fewer rows fit; zoom out to see more. The 12-EDO piano keeps its usual keys.
 
-**Convert to custom** turns the current layout into a custom one, with every key keeping its place, shape, look, pitch, note number and computer key, so it plays just as it did and you can start from a layout that's nearly right.
+**Convert to custom** turns the current layout into a custom one, with every key keeping its place, shape, look, pitch, note number and computer key, so it plays just as it did and you can start from a layout that's nearly right. On a custom layout, **Reset keys** puts its keys back as converting made them, in the current EDO: every key in its place at its default size, with its pitch, number and look, and keys you added removed. Undo brings your edits back. (Keys made from scratch ask whether to start from the piano or Tiled.)
 :::
 
 ::: {.callout .callout-note .card}
@@ -131,7 +131,7 @@ The steps for the chosen generator are shown under it. **Tile colour** colours t
 
 ::: {.callout .callout-note .card}
 ## Custom Layouts {#custom}
-A custom layout is a set of diamond or hexagonal keys, each with its own place, pitch, note number and look. Edit one in **Edit** mode, under **Keys** in Settings. While you edit, a click selects a key instead of playing it, and each change sounds the key briefly.
+A custom layout is a set of diamond or hexagonal keys, each with its own place, pitch, note number and look. Edit one in **Edit** mode, under **Keys** in Settings. While you edit, a click selects a key instead of playing it, sounding it briefly; each change sounds the key briefly too.
 - **Select**: click a key; Shift-click to add or remove one; drag across empty space to select every key the rectangle touches (Shift-drag adds them to the selection); click empty space to select none; Cmd-A selects all.
 - **Move**: drag the selected keys, or use the arrow keys (Shift moves four times as far). **Snap to grid** keeps keys aligned; **Half steps** snaps to half the grid, between keys.
 - **Add key**: adds a key in the middle of the view, or double-click empty space. It's a step above the selected key, if there is one, and the same shape.

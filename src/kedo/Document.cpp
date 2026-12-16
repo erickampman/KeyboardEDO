@@ -188,6 +188,12 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
             d.layout.customKeys.push_back(k);
         }
     }
+    // Ours: what the custom keys were converted from.
+    if (d.layout.kind == LayoutKind::Custom) {
+        const std::string from = j.value("customFrom", std::string());
+        if (from == "piano") d.layout.customFrom = LayoutKind::Piano;
+        else if (from == "tiled") d.layout.customFrom = LayoutKind::Tiled;
+    }
     read(j, "selectedPresetIndex", d.layout.generatorIndex);
     read(j, "pianoLowest", d.layout.pianoLowest);
     read(j, "pianoHighest", d.layout.pianoHighest);
@@ -273,7 +279,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
         "pianoLowest", "pianoHighest", "diamondColumns", "tileShape", "tileColorMode", "locked", "dragBehavior", "horizontalControl",
         "verticalControl", "verticalCCNumber", "isStrikeVelocityEnabled", "strikeVelocityMin", "glide", "glideTime",
         "perNoteExpression", "bendScope", "controllerScope", "pressureScope", "midiChannel", "midiGroup", "perNoteManagement", "bendRange",
-        "perNoteBendRange", "midiDestinationName", "midi1Expression", "customKeys",
+        "perNoteBendRange", "midiDestinationName", "midi1Expression", "customKeys", "customFrom",
         "arpIsEnabled", "arpBpm", "arpGate", "arpOctaveSpan", "arpHold", "arpFixedVelocity", "arpPattern",
         "arpDivision", "arpVelocitySource", "arpSwing", "arpSlop",
     };
@@ -302,6 +308,7 @@ std::string writeLayoutSetup(const LayoutSetup& d) {
         json keys = json::array();
         for (const auto& k : d.layout.customKeys) keys.push_back(customKeyJson(k));
         j["customKeys"] = keys;
+        if (d.layout.customFrom) j["customFrom"] = *d.layout.customFrom == LayoutKind::Piano ? "piano" : "tiled";
     }
     j["selectedPresetIndex"] = d.layout.generatorIndex;
     j["pianoLowest"] = d.layout.pianoLowest;

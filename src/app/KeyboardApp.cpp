@@ -400,6 +400,45 @@ void KeyboardApp::rebuild(bool resetView) {
     }
 }
 
+// The playable key nearest the view's centre: its pitch and where it is.
+std::optional<KeyboardApp::ViewAnchor> KeyboardApp::viewAnchor() const {
+    if (!layout_ || viewport_.screen.w <= 0 || viewport_.screen.h <= 0) return std::nullopt;
+    const Rect v = viewport_.visible();
+    const Point c{v.x + v.w / 2, v.y + v.h / 2};
+    std::optional<Key> best;
+    double bestDist = 0;
+    for (const Key& k : layout_->keysIn(v)) {
+        if (!k.playable) continue;
+        const double d = std::hypot(k.center.x - c.x, k.center.y - c.y);
+        if (!best || d < bestDist) best = k, bestDist = d;
+    }
+    if (!best) return std::nullopt;
+    const Rect b = layout_->bounds();
+    const Point place{b.w > 0 ? (c.x - b.x) / b.w : 0.5, b.h > 0 ? (c.y - b.y) / b.h : 0.5};
+    return ViewAnchor{best->note.pitch, viewport_.toScreen(best->center), place};
+}
+
+// Scrolls the new keys so the key nearest the anchor's pitch is where the
+// anchor's key was, at the same zoom. Of keys equally near (Tiled repeats
+// pitches), the one nearest the same place in the layout. False if there
+// are no keys.
+bool KeyboardApp::restoreView(const ViewAnchor& anchor) {
+    const Rect b = layout_->bounds();
+    const Point place{b.x + anchor.place.x * b.w, b.y + anchor.place.y * b.h};
+    std::optional<Key> best;
+    double bestPitch = 0, bestDist = 0;
+    for (const Key& k : layout_->keysIn({b.x - 1, b.y - 1, b.w + 2, b.h + 2})) {
+        if (!k.playable) continue;
+        const double p = std::round(std::abs(k.note.pitch - anchor.pitch) * 1e4);
+        const double d = std::hypot(k.center.x - place.x, k.center.y - place.y);
+        if (!best || p < bestPitch || (p == bestPitch && d < bestDist)) best = k, bestPitch = p, bestDist = d;
+    }
+    if (!best) return false;
+    viewport_.scroll = {best->center.x - (anchor.screen.x - viewport_.screen.x) / viewport_.zoom,
+                        best->center.y - (anchor.screen.y - viewport_.screen.y) / viewport_.zoom};
+    return true;
+}
+
 // Zoom about the keyboard's centre (buttons and keys; the wheel and pinch
 // zoom about the pointer). Not while locked.
 void KeyboardApp::zoomBy(double factor) {
@@ -755,17 +794,21 @@ void KeyboardApp::applySettings() {
         performer_.setConfig(playConfig());
     if (settings_.play.glideTime != applied_.play.glideTime) slew_.setTime(settings_.play.glideTime);
     if (keysChanged) {
-        // Becoming custom isn't new keys: converting keeps them where they are.
-        // Another key shape is: the keys move.
-        const bool newKeys = settings_.tuning.edo != applied_.tuning.edo ||
+        // New keys (another layout, converting, another EDO or key shape,
+        // Reset keys) keep the zoom and roughly the notes in view: the key
+        // nearest the centre's pitch stays where it was on screen. Editing a
+        // key's values doesn't move the view.
+        const bool newKeys = anchorView_ || settings_.tuning.edo != applied_.tuning.edo ||
                              settings_.layout.tileShape != applied_.layout.tileShape ||
-                             (settings_.layout.kind != applied_.layout.kind &&
-                              settings_.layout.kind != LayoutKind::Custom);
+                             settings_.layout.kind != applied_.layout.kind;
+        const auto anchor = newKeys ? viewAnchor() : std::nullopt;
         arp_.stop();   // what Hold kept was the old keys' notes
-        rebuild(newKeys);
+        rebuild(newKeys && !anchor);
+        if (anchor && !restoreView(*anchor)) rebuild(true);
     } else if (rowsChanged) {
         rebuild(false);   // the window or zoom changed how many rows fit
     }
+    anchorView_ = false;   // Reset keys to the keys there were changes nothing
     applied_ = settings_;
     giveBackHeld(carry);
 }
@@ -941,8 +984,8 @@ Point KeyboardApp::snapped(Point p, KeyShape shape) const {
     return {std::round(p.x / step.x) * step.x, std::round(p.y / step.y) * step.y};
 }
 
-// A click selects (Shift adds or removes) and starts a drag; a double click
-// on empty space adds a key there; a click on empty space clears the selection.
+// A click selects (Shift adds or removes), sounds the key and starts a drag;
+// a double click on empty space adds a key there; a click on empty space clears the selection.
 void KeyboardApp::editPress(Point screen, bool shift, bool doubleClick) {
     const Point at = viewport_.toLayout(screen);
     // What's under the pointer as drawn: a selected key is on top.
@@ -971,6 +1014,7 @@ void KeyboardApp::editPress(Point screen, bool shift, bool doubleClick) {
     } else if (!selected_.count(index)) {
         selected_ = {index};
     }
+    audition(index);   // a click on a key sounds it, as a pitch change would
     dragging_ = true;
     dragMoved_ = false;
     dragFrom_ = at;
@@ -1065,6 +1109,21 @@ void KeyboardApp::addKeyAt(Point at) {
     keys()[index].labelStyle = LabelStyle::NameOctave;
     selected_ = {index};
     audition(index);
+}
+
+// The keys afresh as converting `from` (Piano or Tiled, with the layout's
+// generator, shape and range, in the document's EDO) makes them: every key
+// back in its place, at its default size, pitch, number and look. Undoable.
+void KeyboardApp::resetKeys(LayoutKind from) {
+    pushUndo();
+    LayoutConfig config = settings_.layout;
+    config.kind = from;
+    config.tiledRows = tiledRowsFor(viewport_.screen.h > 0 ? viewport_.screen.h : 400);
+    if (config.generatorIndex >= int(generatorPresets(settings_.tuning.edo).size())) config.generatorIndex = 0;
+    keys() = convertToCustom(*makeLayout(config, settings_.tuning), settings_.tuning, from, settings_.tileColor);
+    settings_.layout.customFrom = from;
+    selected_.clear();
+    anchorView_ = true;
 }
 
 void KeyboardApp::deleteSelected() {
@@ -2045,8 +2104,33 @@ float KeyboardApp::drawPanel() {
             ImGui::TextWrapped("Keys placed one by one, each with its own pitch (EDO, octave, degree "
                                "from the origin note) and note number. The EDO above is for keys added.");
             ImGui::PopStyleColor();
+            // Back to the generated layout's keys, or (keys from scratch, or
+            // a document from before it was remembered) a choice of which.
+            const auto fromName = [&](LayoutKind kind) {
+                if (kind == LayoutKind::Piano) return std::string(t.edo == 12 ? "Piano" : "Diamond piano");
+                const auto presets = generatorPresets(t.edo);
+                return "Tiled (" + presets[l.generatorIndex < int(presets.size()) ? l.generatorIndex : 0].name + ")";
+            };
+            if (ImGui::Button("Reset keys")) {
+                if (l.customFrom) resetKeys(*l.customFrom);
+                else ImGui::OpenPopup("resetKeysFrom");
+            }
+            if (l.customFrom)
+                ImGui::SetItemTooltip("Put every key back as converting %s made it, in %d-EDO: its place,\n"
+                                      "default size, pitch, number and look. Keys added are removed.\n"
+                                      "Undo brings the edits back.", fromName(*l.customFrom).c_str(), t.edo);
+            else
+                ImGui::SetItemTooltip("Replace the keys with a generated layout's, in %d-EDO, at their\n"
+                                      "default sizes. Undo brings the edits back.", t.edo);
+            if (ImGui::BeginPopup("resetKeysFrom")) {
+                for (const LayoutKind kind : {LayoutKind::Piano, LayoutKind::Tiled}) {
+                    if (ImGui::Selectable(fromName(kind).c_str())) resetKeys(kind);
+                }
+                ImGui::EndPopup();
+            }
         } else {
             if (ImGui::Button("Convert to custom")) {
+                l.customFrom = l.kind;
                 l.customKeys = convertToCustom(*layout_, t, l.kind, settings_.tileColor);
                 l.kind = LayoutKind::Custom;
             }

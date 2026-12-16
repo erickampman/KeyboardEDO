@@ -79,6 +79,16 @@ private:
     enum class Dialog { Open, Import, SaveAs };
 
     void rebuild(bool resetView);
+    // Keeping the view across new keys (another layout, EDO or key shape):
+    // the pitch of the key nearest the view's centre, and where it was.
+    struct ViewAnchor {
+        double pitch;
+        Point  screen;   // its centre on screen
+        Point  place;    // the view's centre, as a fraction of the layout's bounds
+    };
+    std::optional<ViewAnchor> viewAnchor() const;
+    bool restoreView(const ViewAnchor& anchor);
+    bool anchorView_ = false;   // the next keys change keeps the view by pitch (Reset keys)
     // Releases what's held and stops the arpeggiator, Hold or not.
     void releaseAll();
     // The arpeggiator's thread: steps it on time, and sends what it plays.
@@ -112,6 +122,7 @@ private:
     Point snapped(Point p, KeyShape shape) const;
     void addKeyAt(Point at);
     void deleteSelected();
+    void resetKeys(LayoutKind from);
     void duplicateSelected();
     void nudge(double dx, double dy);
     void pitchChanged(int index);   // re-suggest the number

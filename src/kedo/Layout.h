@@ -291,6 +291,9 @@ struct LayoutConfig {
     DiamondColumns diamondColumns = DiamondColumns::Below;
     TileShape tileShape   = TileShape::Diamond;   // Tiled's and the diamond piano's
     std::vector<CustomKey> customKeys;   // LayoutKind::Custom's
+    // The generated layout (Piano or Tiled) Custom's keys were converted
+    // from, for Reset keys; none for keys made from scratch.
+    std::optional<LayoutKind> customFrom;
 
     bool operator==(const LayoutConfig&) const = default;
 };

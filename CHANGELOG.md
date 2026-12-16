@@ -5,6 +5,22 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+### Added
+
+- **Reset keys** (Layout, in Edit mode): puts a custom layout's keys back as converting made them,
+  in the current EDO, at their default sizes; Undo brings the edits back. The document remembers
+  which layout it was converted from.
+
+### Fixed
+
+- Converting the 12-EDO piano to custom left the view where no keys were.
+- Switching layout (Piano, Tiled, Custom), converting, or changing the EDO or key shape keeps the
+  zoom and roughly the same notes in view, instead of going back to 100% at the lowest keys.
+
+### Changed
+
+- Custom layout editor: clicking a key to select it sounds its note briefly, as a pitch change does.
+
 ## [0.9.2] - 2026-12-08
 
 ### Added

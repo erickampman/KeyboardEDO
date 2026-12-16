@@ -321,6 +321,12 @@ void testCustomKeys() {
     CHECK(j["customKeys"][0]["computerKey"] == "BracketLeft" && !j["customKeys"][1].contains("computerKey"));
     const auto back = parseLayoutSetup(text);
     CHECK(back && back->layout.kind == LayoutKind::Custom && back->layout.customKeys == d.layout.customKeys);
+    // What they were converted from: none unless known, Piano or Tiled kept.
+    CHECK(!j.contains("customFrom") && back && !back->layout.customFrom);
+    d.layout.customFrom = LayoutKind::Piano;
+    CHECK(parseLayoutSetup(writeLayoutSetup(d))->layout.customFrom == LayoutKind::Piano);
+    d.layout.customFrom = LayoutKind::Tiled;
+    CHECK(parseLayoutSetup(writeLayoutSetup(d))->layout.customFrom == LayoutKind::Tiled);
 
     // Without customKeys, a Tiled file stays Tiled; generated layouts write none.
     LayoutSetup tiled;
