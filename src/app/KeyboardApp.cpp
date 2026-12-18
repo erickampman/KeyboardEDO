@@ -149,11 +149,24 @@ KeyboardApp::KeyboardApp(SDL_Window* window, ImFont* monoFont, ImFont* brandFont
 void KeyboardApp::arpLoop() {
     std::unique_lock lock(playLock_);
     while (!quitting_) {
+        // MIDI clock first: a clock that begins a step plays it now.
+        for (ClockInput::Event e; clockIn_.take(e);) {
+            switch (e.kind) {
+            case ClockInput::Event::Kind::Tick: arp_.clockTick(e.at); break;
+            case ClockInput::Event::Kind::Start: arp_.clockStart(); break;
+            case ClockInput::Event::Kind::Continue: arp_.clockContinue(); break;
+            case ClockInput::Event::Kind::Stop: arp_.clockStop(); break;
+            case ClockInput::Event::Kind::Position: arp_.songPosition(e.value); break;
+            }
+        }
         slew_.advance();
         arp_.advance();
         flush();
         auto next = arp_.nextEvent();
         if (const auto slide = slew_.nextEvent()) next = next ? std::min(*next, *slide) : *slide;
+        // Listening to a clock: a wake can slip in between the queue and the
+        // wait (the MIDI thread can't take the lock), so look every 2 ms too.
+        if (clockIn_.isOpen()) next = std::min(next.value_or(1e300), steadySeconds() + 0.002);
         if (next)
             arpWake_.wait_until(lock, std::chrono::steady_clock::time_point(
                                           std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -166,7 +179,7 @@ void KeyboardApp::arpLoop() {
 bool KeyboardApp::animating() const {
     std::lock_guard lock(playLock_);
     return !pointers_.empty() || mouseDown_ || dragging_ || lassoing_ || auditionId_.has_value() || arp_.running() ||
-           slew_.running();
+           slew_.running() || (arp_.config().enabled && arp_.config().sync == ArpSync::MidiClock);   // its tempo shown
 }
 
 void KeyboardApp::releaseAll() {
@@ -197,6 +210,7 @@ void KeyboardApp::setPublish(bool on) {
 }
 
 KeyboardApp::~KeyboardApp() {
+    targets_.setEndpointSink(nullptr);   // clockIn_ goes first
     {
         std::lock_guard lock(playLock_);
         quitting_ = true;
@@ -702,6 +716,16 @@ void KeyboardApp::handleEvent(const SDL_Event& e) {
 
 void KeyboardApp::frame() {
     KEDO_PLAYING;
+    // MIDI clock in: opened the first time a layout follows it, then kept.
+    if (settings_.arp.sync == ArpSync::MidiClock && !clockIn_.isOpen()) {
+        clockIn_.open();
+        std::lock_guard lock(playLock_);
+        targets_.setEndpointSink(&clockIn_.endpoint());   // clock sent to "KeyboardEDO" too
+    }
+    if (clockIn_.isOpen()) {
+        clockIn_.setSource(prefs_.clockSource);
+        clockIn_.poll();
+    }
     int w = 0, h = 0;
     SDL_GetWindowSize(window_, &w, &h);
 
@@ -2368,7 +2392,7 @@ bool captionedCombo(const char* caption, const char* id, E& value, const char* c
 float KeyboardApp::drawBar() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float em = ImGui::GetFontSize();
-    const float width = 15 * em;
+    const float width = 20 * em;
     ImGui::SetNextWindowPos({vp->Pos.x, vp->Pos.y + barHeight_});
     ImGui::SetNextWindowSize({width, vp->Size.y - barHeight_});
     bool open = true;
@@ -2554,6 +2578,32 @@ void KeyboardApp::drawArpeggiator() {
     captionedCombo("Division", "##division", a.division, kDivisions, left + half + gap, half, pink);
     ImGui::SetItemTooltip("A step's length; T: triplets");
 
+    // Sync: the Tempo knob's time, or MIDI clock from another app or device
+    // (decisions.md, "Following MIDI clock"), and where that comes from.
+    static const char* const kSyncs[] = {"Internal", "MIDI Clock"};
+    captionedCombo("Sync", "##sync", a.sync, kSyncs, left, half, pink);
+    ImGui::SetItemTooltip("Internal: the Tempo knob. MIDI Clock: steps on another app's or device's clock\n"
+                          "(StageHand, a DAW, a drum machine), from its Start to its Stop");
+    if (a.sync == ArpSync::MidiClock) {
+        // Its own row, the whole width: source names run long.
+        ImGui::SetCursorPosX(left);
+        ui::caption("Clock from", 2 * half + gap, pink);
+        ImGui::SetCursorPosX(left);
+        ImGui::SetNextItemWidth(2 * half + gap);
+        const std::string shown = prefs_.clockSource.empty() ? std::string("Clock In port") : prefs_.clockSource;
+        if (ImGui::BeginCombo("##clockfrom", shown.c_str())) {
+            if (ImGui::Selectable("Clock In port", prefs_.clockSource.empty())) prefs_.clockSource.clear();
+            ImGui::SetItemTooltip("Only what apps send to \"%s\"", ClockInput::kPortName);
+            for (const std::string& name : clockIn_.sources())
+                if (ImGui::Selectable(name.c_str(), name == prefs_.clockSource)) prefs_.clockSource = name;
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("A source to listen to (\"StageHand Clock\", a DAW's port, a device), as well as\n"
+                              "\"%s\", which apps can send clock to.%s",
+                              ClockInput::kPortName,
+                              !prefs_.clockSource.empty() && !clockIn_.sourceConnected() ? "\nNot there now: listened to when it appears" : "");
+    }
+
     // Tempo (1 to 999 bpm, turning evenly through the ratios), gate and
     // octaves, three across.
     const float third = (ImGui::GetContentRegionAvail().x - 2 * gap) / 3;
@@ -2563,13 +2613,27 @@ void KeyboardApp::drawArpeggiator() {
     {
         const KnobCell cell{left, knobsTop, third, diameter, pink};
         cell.caption("Tempo");
-        float t = float(std::log(a.bpm) / std::log(999.0));
-        if (cell.knob("##tempo", t, float(std::log(120.0) / std::log(999.0))))
-            a.bpm = std::round(std::pow(999.0, double(t)) * 10) / 10;
-        ImGui::SetItemTooltip("Beats per minute (Ctrl or Cmd: finer); double-click: 120");
-        cell.atValue();
-        std::snprintf(text, sizeof text, "%g", a.bpm);
-        typedValue("tempo", text, third, a.bpm, 1, 999);
+        if (a.sync == ArpSync::MidiClock) {
+            // The clock's, measured: the knob shows it, and can't be turned.
+            const std::optional<double> clock = arp_.clockBpm();
+            float t = float(std::log(clock.value_or(a.bpm)) / std::log(999.0));
+            ImGui::BeginDisabled();
+            cell.knob("##tempo", t, float(std::log(120.0) / std::log(999.0)));
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip(clock ? "The MIDI clock's tempo" : "No MIDI clock coming in");
+            cell.atValue();
+            if (clock) std::snprintf(text, sizeof text, "%.1f", *clock);
+            else std::snprintf(text, sizeof text, "%s", arp_.waitingForClock() ? "waiting" : "no clock");
+            ui::caption(text, third, pink);
+        } else {
+            float t = float(std::log(a.bpm) / std::log(999.0));
+            if (cell.knob("##tempo", t, float(std::log(120.0) / std::log(999.0))))
+                a.bpm = std::round(std::pow(999.0, double(t)) * 10) / 10;
+            ImGui::SetItemTooltip("Beats per minute (Ctrl or Cmd: finer); double-click: 120");
+            cell.atValue();
+            std::snprintf(text, sizeof text, "%g", a.bpm);
+            typedValue("tempo", text, third, a.bpm, 1, 999);
+        }
     }
     {
         const KnobCell cell{left + third + gap, knobsTop, third, diameter, pink};

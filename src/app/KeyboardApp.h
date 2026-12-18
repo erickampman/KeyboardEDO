@@ -13,6 +13,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "ClockInput.h"
 #include "MidiTargets.h"
 #include "uw/imgui/HelpPanel.h"
 #include "kedo/Arpeggiator.h"
@@ -236,6 +237,9 @@ private:
     mutable std::recursive_mutex playLock_;
     std::condition_variable_any arpWake_;
     bool quitting_ = false;
+    // MIDI clock for the arpeggiator, opened once a layout follows it; it
+    // wakes the arpeggiator's thread, so it's made after arpWake_.
+    ClockInput clockIn_{[this] { arpWake_.notify_all(); }};
     std::thread arpThread_;
     Viewport viewport_;
     int originFrames_ = 0;    // frames left to keep Tiled's bottom row in view (frame())

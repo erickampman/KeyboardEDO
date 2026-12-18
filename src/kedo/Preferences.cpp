@@ -39,6 +39,7 @@ Preferences loadPreferences(const std::string& path) {
         };
         text("productInstanceId", p.productInstanceId);
         text("documentPath", p.documentPath);
+        text("clockSource", p.clockSource);
     } catch (const nlohmann::json::exception&) {
     }
     return p;
@@ -49,7 +50,7 @@ bool savePreferences(const std::string& path, const Preferences& p) {
         {"publish", p.publish}, {"productInstanceId", p.productInstanceId}, {"panelOpen", p.panelOpen}, {"monitorOpen", p.monitorOpen},
         {"barOpen", p.barOpen}, {"wheelsOpen", p.wheelsOpen}, {"knobsOpen", p.knobsOpen}, {"arpOpen", p.arpOpen},
         {"scaleOpen", p.scaleOpen}, {"editing", p.editing}, {"showComputerKeys", p.showComputerKeys},
-        {"spaceStopsArp", p.spaceStopsArp},
+        {"spaceStopsArp", p.spaceStopsArp}, {"clockSource", p.clockSource},
         {"documentPath", p.documentPath}};
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (out) out << j.dump(2) << "\n";

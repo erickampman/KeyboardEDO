@@ -7,6 +7,12 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ### Added
 
+- The arpeggiator follows MIDI clock: **Sync** (Internal or MIDI Clock) in its section. Steps
+  start on the clock, from the sender's Start, so the pattern stays locked to StageHand, a DAW or
+  a drum machine; Stop silences it, keeping the notes. Clock comes to a new **KeyboardEDO Clock
+  In** port, to the published **KeyboardEDO** port, or from a source chosen under **Clock from**
+  (StageHand's "StageHand Clock"). The Tempo knob shows the clock's tempo. Saved per layout as
+  `arpRateSource`. The performance bar is wider (20 em), and Clock from has a row of its own.
 - **Space starts and stops the arpeggiator**, with **Space starts and stops** ticked (in the
   Arpeggiator section; off at first). The arpeggiator then waits for Space when turned on, and
   the synopsis says "stopped"; started, the pattern begins at its first step. Stopped, it keeps its

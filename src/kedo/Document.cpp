@@ -27,7 +27,6 @@ using json = nlohmann::json;
 // every key.
 const json& keyEdoDefaults() {
     static const json defaults = {
-        {"arpRateSource", "Internal"},
         {"hoverExpressionEnabled", false},
     };
     return defaults;
@@ -272,6 +271,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
     named("arpPattern", d.arp.pattern, kArpPatterns, arpPatternName);
     named("arpDivision", d.arp.division, kArpDivisions, arpDivisionName);
     named("arpVelocitySource", d.arp.velocity, kArpVelocities, arpVelocityName);
+    named("arpRateSource", d.arp.sync, kArpSyncs, arpSyncName);   // KeyEDO's, "Internal" only there
 
     // Everything else, kept as it was.
     static const std::set<std::string> known = {
@@ -281,7 +281,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
         "perNoteExpression", "bendScope", "controllerScope", "pressureScope", "midiChannel", "midiGroup", "perNoteManagement", "bendRange",
         "perNoteBendRange", "midiDestinationName", "midi1Expression", "customKeys", "customFrom",
         "arpIsEnabled", "arpBpm", "arpGate", "arpOctaveSpan", "arpHold", "arpFixedVelocity", "arpPattern",
-        "arpDivision", "arpVelocitySource", "arpSwing", "arpSlop",
+        "arpDivision", "arpVelocitySource", "arpSwing", "arpSlop", "arpRateSource",
     };
     for (const auto& [key, value] : j.items())
         if (!known.count(key)) d.extras[key] = value.dump();
@@ -348,6 +348,7 @@ std::string writeLayoutSetup(const LayoutSetup& d) {
     j["arpFixedVelocity"] = d.arp.fixedVelocity;
     j["arpSwing"] = d.arp.swing;
     j["arpSlop"] = d.arp.slop;
+    j["arpRateSource"] = arpSyncName(d.arp.sync);
 
     if (d.destination.empty()) j.erase("midiDestinationName");
     else j["midiDestinationName"] = d.destination;

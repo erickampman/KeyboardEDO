@@ -10,6 +10,8 @@ const char* const kPatternNames[] = {"Up", "Down", "Up-Down", "Down-Up", "As Pla
 const char* const kDivisionNames[] = {"1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/2T", "1/4T", "1/8T", "1/16T"};
 const double kQuarterNotes[] = {4.0, 2.0, 1.0, 0.5, 0.25, 0.125, 4.0 / 3, 2.0 / 3, 1.0 / 3, 1.0 / 6};
 const char* const kVelocityNames[] = {"As Played", "Fixed", "Random"};
+const char* const kSyncNames[] = {"Internal", "MIDI Clock"};
+const int kClocksPerStep[] = {96, 48, 24, 12, 6, 3, 32, 16, 8, 4};
 
 // Octave copies made without a layout get ids of their own, past any step.
 constexpr int kOctaveIdStride = 1 << 24;
@@ -19,7 +21,15 @@ constexpr int kOctaveIdStride = 1 << 24;
 const char* arpPatternName(ArpPattern p) { return kPatternNames[int(p)]; }
 const char* arpDivisionName(ArpDivision d) { return kDivisionNames[int(d)]; }
 const char* arpVelocityName(ArpVelocity v) { return kVelocityNames[int(v)]; }
+const char* arpSyncName(ArpSync s) { return kSyncNames[int(s)]; }
 double quarterNotes(ArpDivision d) { return kQuarterNotes[int(d)]; }
+int clocksPerStep(ArpDivision d) { return kClocksPerStep[int(d)]; }
+
+// Synced, the clock's own step once it's measured; until then the knob's.
+double Arpeggiator::stepLength() const {
+    if (synced() && tickPeriod_ > 0) return tickPeriod_ * clocksPerStep(config_.division);
+    return config_.stepLength();
+}
 
 double ArpConfig::stepLength() const { return 60.0 / std::clamp(bpm, 1.0, 999.0) * quarterNotes(division); }
 
@@ -53,6 +63,12 @@ void Arpeggiator::setConfig(const ArpConfig& c) {
         if (on() && !pool_.empty() && !stopped_) start();
         return;
     }
+    // Another clock: start again from it (synced, at the next step's clock).
+    if (config_.sync != old.sync) {
+        idle();
+        if (on() && !pool_.empty() && !stopped_) start();
+        return;
+    }
     if (!on()) return;
     if (pool_.empty()) {
         idle();
@@ -62,7 +78,7 @@ void Arpeggiator::setConfig(const ArpConfig& c) {
     if (config_.pattern != old.pattern || config_.octaves != old.octaves) rebuild();
     // A new tempo: the next step a new step's length after the last, so the
     // change is heard at once without a jump. A new swing moves it too.
-    if (running_ && (config_.stepLength() != old.stepLength() || config_.swing != old.swing)) {
+    if (running_ && !synced() && (config_.stepLength() != old.stepLength() || config_.swing != old.swing)) {
         grid_ = last_ + config_.stepLength();
         schedule();
     }
@@ -177,6 +193,7 @@ void Arpeggiator::silence() {
 void Arpeggiator::idle() {
     silence();
     running_ = false;
+    due_ = false;
     count_ = 0;
     jitter_ = 0;
     index_ = 0;
@@ -200,7 +217,7 @@ void Arpeggiator::stop() {
 // swing, and its slop. Swing moves a step at most half a step and slop a
 // quarter, so the steps never change places.
 void Arpeggiator::schedule() {
-    const double length = config_.stepLength();
+    const double length = stepLength();
     const double swing = count_ % 2 ? (2 * config_.swing - 1) * length : 0;
     next_ = grid_ + swing + std::clamp(jitter_, -length / 4, length / 4);
 }
@@ -232,7 +249,7 @@ void Arpeggiator::fire(double at, double grid) {
         active_ = Active{step.id, step.octave, out};
     }
     last_ = grid;
-    grid_ = grid + config_.stepLength();
+    grid_ = grid + stepLength();
     ++count_;
     jitter_ = config_.slop > 0 ? std::uniform_real_distribution<double>(-1, 1)(random_) * config_.slop / 1000 : 0;
     schedule();
@@ -242,11 +259,17 @@ void Arpeggiator::fire(double at, double grid) {
 void Arpeggiator::advance() {
     if (!on()) return;
     const double now = clock_();
+    // Synced, and the clock's gone quiet (unplugged, or the sender quit
+    // without a Stop): silent until it's back. The notes stay.
+    if (synced() && (running_ || active_) && !clockAlive(now)) idle();
     for (;;) {
         // A gate that ends with the step (100%) ends before the next note.
         if (active_ && offAt_ <= now && (!running_ || offAt_ <= next_)) {
             silence();
-        } else if (running_ && next_ <= now) {
+        } else if (running_ && synced() && due_ && next_ <= now) {
+            due_ = false;   // a clock began this step: the next waits for its clock
+            fire(next_, grid_);
+        } else if (running_ && !synced() && next_ <= now) {
             // Late by more than a step (the computer stalled): carry on from
             // now rather than play the missed steps at once.
             if (now - next_ >= config_.stepLength()) fire(now, now);
@@ -260,9 +283,64 @@ void Arpeggiator::advance() {
 std::optional<double> Arpeggiator::nextEvent() const {
     if (!on()) return std::nullopt;
     std::optional<double> t;
-    if (active_) t = offAt_;
-    if (running_) t = t ? std::min(*t, next_) : next_;
+    auto soonest = [&t](double at) { t = t ? std::min(*t, at) : at; };
+    if (active_) soonest(offAt_);
+    if (running_ && (!synced() || due_)) soonest(next_);
+    // Synced: when a quiet clock counts as gone.
+    if (synced() && (running_ || active_) && lastTick_ >= 0) soonest(lastTick_ + kClockTimeout);
     return t;
+}
+
+// --- MIDI clock ---------------------------------------------------------------------
+
+void Arpeggiator::clockTick(double at) {
+    const double gap = lastTick_ >= 0 ? at - lastTick_ : 0;
+    if (gap > 0 && gap < kClockTimeout)   // smoothed over about ten clocks; a new run starts afresh
+        tickPeriod_ = tickPeriod_ > 0 ? tickPeriod_ + 0.1 * (gap - tickPeriod_) : gap;
+    else if (gap >= kClockTimeout)
+        tickPeriod_ = 0;
+    lastTick_ = at;
+    const long place = ticks_++;
+    if (!on() || !synced() || stopped_ || (transport_ && !playing_) || pool_.empty()) return;
+    if (place % clocksPerStep(config_.division) != 0) return;
+    // This clock begins a step: odd steps of the grid swing.
+    if (!running_) {
+        rebuild();
+        running_ = true;
+        index_ = 0;
+    }
+    count_ = place / clocksPerStep(config_.division);
+    grid_ = at;
+    schedule();
+    due_ = true;
+}
+
+void Arpeggiator::clockStart() {
+    transport_ = playing_ = true;
+    ticks_ = 0;
+    if (synced()) idle();   // from the pattern's start, at the first clock
+}
+
+void Arpeggiator::clockContinue() { transport_ = playing_ = true; }
+
+void Arpeggiator::clockStop() {
+    transport_ = true;
+    playing_ = false;
+    if (synced()) idle();
+}
+
+void Arpeggiator::songPosition(int sixteenths) {
+    ticks_ = long(std::max(sixteenths, 0)) * 6;
+    if (synced()) idle();
+}
+
+std::optional<double> Arpeggiator::clockBpm() const {
+    if (tickPeriod_ <= 0 || !clockAlive(clock_())) return std::nullopt;
+    return 60.0 / (24 * tickPeriod_);
+}
+
+bool Arpeggiator::waitingForClock() const {
+    return on() && synced() && !stopped_ && !pool_.empty() && !running_;
 }
 
 // --- NoteSink ---------------------------------------------------------------------------
@@ -279,9 +357,11 @@ void Arpeggiator::noteOn(const Note& note, std::uint16_t velocity) {
     if (!running_ && !stopped_) start();
 }
 
-// The first note plays at once, and the steps count from it.
+// The first note plays at once, and the steps count from it. Synced, it waits
+// for the clock that begins the next step.
 void Arpeggiator::start() {
     rebuild();
+    if (synced()) return;   // at the next step's clock (clockTick)
     running_ = true;
     index_ = 0;
     count_ = 0;

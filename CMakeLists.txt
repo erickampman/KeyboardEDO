@@ -133,6 +133,7 @@ if(KEDO_APP)
         src/app/main.cpp
         src/app/KeyboardApp.cpp
         src/app/MidiTargets.cpp
+        src/app/ClockInput.cpp
         src/app/Icons.cpp
         src/app/Widgets.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/MonoFont.cpp

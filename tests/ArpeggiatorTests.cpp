@@ -587,6 +587,151 @@ void stopping() {
     CHECK(!t.arp.stopped() && t.out.count("on") == 1);
 }
 
+// --- MIDI clock -------------------------------------------------------------------
+
+// Clocks at `bpm`, `count` of them, each at its time, time running on between.
+void clocks(Rig& r, int count, double bpm = 120) {
+    const double period = 60.0 / (24 * bpm);
+    for (int i = 0; i < count; ++i) {
+        r.run(period);
+        r.arp.clockTick(r.now);
+        r.arp.advance();
+    }
+}
+
+std::vector<double> onTimes(const Recorder& out) {
+    std::vector<double> t;
+    for (const auto& c : out.calls)
+        if (c.what == "on") t.push_back(c.at);
+    return t;
+}
+
+// Synced, the steps start on the clocks: 1/16 is every 6, from Start. A note
+// waits for the clock that begins the next step.
+void clockSteps() {
+    Rig r({.enabled = true, .sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);
+    r.arp.noteOn(note(2, 64), 1000);
+    CHECK(r.out.calls.empty() && r.arp.waitingForClock());
+    r.run(1.0);
+    CHECK(r.out.calls.empty());   // no clock: nothing
+    r.arp.clockStart();
+    clocks(r, 1);   // clock 0 begins a step
+    CHECK((r.out.ons() == std::vector<int>{1}) && !r.arp.waitingForClock());
+    const double first = r.now;
+    clocks(r, 24);   // clocks 1..24: steps at 6, 12, 18, 24
+    CHECK((r.out.ons() == std::vector<int>{1, 2, 1, 2, 1}));
+    const auto t = onTimes(r.out);
+    for (std::size_t i = 1; i < t.size(); ++i) CHECK(near(t[i] - t[i - 1], 0.125));
+    CHECK(near(t[0], first));
+    // Each note ends at its gate (half a step), before the next.
+    CHECK(r.out.count("off") >= 4);
+    CHECK(r.arp.clockBpm() && near(*r.arp.clockBpm(), 120, 0.01));
+}
+
+// The tempo is the clock's, whatever the knob says, and follows it.
+void clockTempo() {
+    Rig r({.enabled = true, .division = ArpDivision::Eighth, .bpm = 200, .sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);
+    r.arp.clockStart();
+    clocks(r, 25, 60);   // 1/8 at 60 bpm: clocks 0, 12, 24, half a second apart
+    auto t = onTimes(r.out);
+    CHECK(t.size() == 3 && near(t[1] - t[0], 0.5) && near(t[2] - t[1], 0.5));
+    clocks(r, 24, 120);   // faster: a quarter of a second
+    t = onTimes(r.out);
+    CHECK(t.size() == 5 && near(t[4] - t[3], 0.25));
+    CHECK(r.arp.clockBpm() && *r.arp.clockBpm() > 105);   // measured, smoothed: on its way
+}
+
+// Stop silences it and keeps the notes; Start plays the pattern from its start.
+void clockStartStop() {
+    Rig r({.enabled = true, .sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);
+    r.arp.noteOn(note(2, 64), 1000);
+    r.arp.clockStart();
+    clocks(r, 7);   // steps at 0 and 6: 1, 2
+    CHECK((r.out.ons() == std::vector<int>{1, 2}));
+    r.arp.clockStop();
+    CHECK(r.out.calls.back().what == "off" && r.arp.inPool(1) && r.arp.inPool(2) && r.arp.waitingForClock());
+    clocks(r, 12);   // clocks after Stop (a sender that keeps clocking): nothing
+    CHECK(r.out.ons().size() == 2);
+    r.arp.clockStart();
+    clocks(r, 1);
+    CHECK((r.out.ons() == std::vector<int>{1, 2, 1}));   // from the start again
+}
+
+// Song Position then Continue: counting from there, so a step begins only on
+// its clock (1/8: every 12).
+void clockSongPosition() {
+    Rig r({.enabled = true, .division = ArpDivision::Eighth, .sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);
+    r.arp.songPosition(1);   // a sixteenth in: clock 6
+    r.arp.clockContinue();
+    clocks(r, 6);            // clocks 6..11: none begins an eighth
+    CHECK(r.out.ons().empty());
+    clocks(r, 1);            // clock 12
+    CHECK(r.out.ons().size() == 1);
+}
+
+// Gear that sends only clocks (no Start ever): they play. And a clock that
+// goes quiet silences it until it's back.
+void clockAloneAndLost() {
+    Rig r({.enabled = true, .sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);
+    clocks(r, 7);
+    CHECK(r.out.ons().size() == 2);
+    r.arp.noteOn(note(2, 64), 1000);
+    r.run(Arpeggiator::kClockTimeout + 0.1);
+    CHECK(!r.arp.running() && r.arp.waitingForClock() && !r.arp.clockBpm());
+    CHECK(r.out.calls.back().what == "off");
+    clocks(r, 12);   // back: clocks 7..18, steps at 12 and 18
+    CHECK(r.out.ons().size() == 4);
+}
+
+// Swing on the clock's grid: the second step of each pair comes late.
+void clockSwing() {
+    Rig r({.enabled = true, .swing = 0.75, .sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);
+    r.arp.clockStart();
+    clocks(r, 13);   // steps begun by clocks 0, 6 (late by half a step) and 12
+    const auto t = onTimes(r.out);
+    CHECK(t.size() == 3 && near(t[1] - t[0], 0.1875) && near(t[2] - t[0], 0.25));
+}
+
+// Stopped by Space, the clocks play nothing; started, the pattern begins at
+// its first step on the next step's clock.
+void clockStoppedBySpace() {
+    Rig r({.enabled = true, .sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);
+    r.arp.noteOn(note(2, 64), 1000);
+    r.arp.clockStart();
+    clocks(r, 7);   // steps at 0 and 6: 1, 2
+    r.arp.setStopped(true);
+    CHECK(!r.arp.waitingForClock());
+    clocks(r, 12);   // clocks 7..18
+    CHECK(r.out.ons().size() == 2);
+    r.arp.setStopped(false);
+    CHECK(r.arp.waitingForClock() && r.out.ons().size() == 2);   // not at once: on the clock
+    clocks(r, 5);   // 19..23: none begins a step
+    CHECK(r.out.ons().size() == 2);
+    clocks(r, 1);   // 24
+    CHECK((r.out.ons() == std::vector<int>{1, 2, 1}));
+}
+
+// Internal, clocks change nothing, but their tempo is measured.
+void clockIgnoredInternal() {
+    Rig r;
+    r.arp.noteOn(note(1, 60), 1000);
+    const std::size_t before = r.out.calls.size();
+    r.arp.clockStart();
+    clocks(r, 3);   // 3 clocks: 62.5 ms, within the first 125 ms step
+    CHECK(r.out.ons().size() == 1 && r.out.calls.size() >= before);
+    CHECK(r.arp.clockBpm() && near(*r.arp.clockBpm(), 120, 0.01));
+    // Switching to the clock waits for it.
+    r.arp.setConfig({.enabled = true, .sync = ArpSync::MidiClock});
+    CHECK(!r.arp.running() && r.arp.waitingForClock());
+}
+
 int main() {
     off();
     timing();
@@ -606,5 +751,13 @@ int main() {
     expression();
     withPerformer();
     hoverThroughHold();
+    clockSteps();
+    clockStoppedBySpace();
+    clockTempo();
+    clockStartStop();
+    clockSongPosition();
+    clockAloneAndLost();
+    clockSwing();
+    clockIgnoredInternal();
     return test::finish("Arpeggiator");
 }

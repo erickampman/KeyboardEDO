@@ -723,8 +723,60 @@ As built (2026-10-15):
   black keys leave. The rest goes with the note: letting it go (striking it
   again, Clear, Hold off) ends it. Saved with the held notes, as a fourth
   element (`[id, velocity, latched, true]`).
-- Not done: MIDI clock or Flex Data tempo (KeyEDO's `rateSource` hook;
-  controller roadmap 12), swing, and latching a new chord on a fresh press.
+- Not done: Flex Data tempo, and latching a new chord on a fresh press.
+  MIDI clock: below, "Following MIDI clock".
+
+## Following MIDI clock (decided 2026-12-18)
+
+The arpeggiator can take its time from MIDI clock, so it plays with
+StageHand (whose clock out was built the same day), a DAW or a drum machine.
+KeyboardEDO follows; it doesn't send clock.
+
+- **Per layout, `arpRateSource`:** KeyEDO's field, whose only value was
+  "Internal", now "Internal" or "MIDI Clock" (`ArpConfig::sync`). KeyEDO
+  can't read "MIDI Clock"; compatibility isn't a goal.
+- **Steps start on clocks:** a step every `clocksPerStep()` clocks (24 a
+  quarter: 1/16 is 6, 1/8T is 8), counted from Start, so the pattern lines
+  up with the sender's bars, and nothing drifts: no tempo is estimated to
+  place a step. A note played waits for the clock that begins the next step
+  (Internal plays the first at once). Each clock's capture time, carried onto
+  the steady clock, is its step's time.
+- **The measured tempo** (clock intervals, smoothed over about ten) is used
+  only for what falls between clocks: the gate's length, swing (odd steps of
+  the clock's grid come late by the swing's share) and slop. The Tempo knob
+  shows it, greyed.
+- **Transport:** Start restarts the pattern at the next clock; Stop silences
+  it, keeping the pool (pressed, Hold's, rests); Continue carries on from
+  where Song Position put it. A source that never sends Start, Stop or
+  Continue plays on its clocks alone. No clock for half a second (the sender
+  quit, a cable out): silent until clocks come back. Stopped by Space, clocks
+  play nothing; started, the first step waits for its clock, not at once, so
+  the pattern stays on the sender's grid.
+- **Input:** `ClockInput` (src/app), its own uw-core MidiInput: a virtual
+  destination, "KeyboardEDO Clock In" (MIDI 1.0: clock is the same in both),
+  and a source chosen by name in the bar ("Clock from"), kept in the
+  preferences as `clockSource`, the machine's wiring, not the document's.
+  Opened the first time a layout chooses MIDI Clock, then kept, so ports
+  don't come and go under a DAW. KeyboardEDO's own published source isn't
+  offered (StageHand once offered its own inputs as clock destinations).
+  Only system messages are taken: a loop back from our own output is harmless.
+- **The published endpoint too (2026-12-18):** on macOS a UMP endpoint is a
+  source and a destination of the same name, and the destination
+  "KeyboardEDO" sat in StageHand's clock menu doing nothing (it only
+  answered discovery). uw-core's `MidiOutput::setEndpointSink` now passes
+  whatever else comes to an endpoint (CoreMIDI's callback; on ALSA, port 0)
+  to a MidiSink; MidiTargets hands it ClockInput's, with a queue of its own
+  as it's another thread. "KeyboardEDO Clock In" stays, for when
+  KeyboardEDO doesn't publish. Two KeyboardEDOs publishing share the name,
+  and a sender picks one.
+- **Threads:** messages arrive on the MIDI thread into a lock-free queue,
+  which wakes the arpeggiator's thread; it drains the queue before stepping.
+  The MIDI thread can't take the play lock, so a wake can slip between the
+  drain and the wait: while the input is open, the thread also looks every
+  2 ms.
+- Tests: ArpeggiatorTests (`clock*`: steps on clocks, tempo, Start/Stop,
+  Song Position, clocks alone and lost, swing, Internal ignoring them),
+  DocumentTests, ViewTests (the synopsis says "MIDI clock").
 
 ## Space stops and starts the arpeggiator (decided 2026-12-17)
 
@@ -894,7 +946,7 @@ Settled when it was built (2026-10-17, milestone 12):
   channel-wide, not notes.
 - **A drag and a knob on the same message:** the last one to move wins, as
   two hardware controllers on one CC would. Nothing arbitrates.
-- **15 em wide**, with a title bar and close box as the Settings panel has.
+- **20 em wide** (15 until 2026-12-18, when the arpeggiator's Sync and Clock from combos crowded it), with a title bar and close box as the Settings panel has.
   It scrolls when the window is short. The monitor sits under the keyboard,
   between the bar and the panel.
 - **Sections open and close by their titles** (2026-10-27), as Settings'

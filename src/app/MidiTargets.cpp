@@ -87,8 +87,14 @@ bool MidiTargets::setPublish(bool on) {
     if (publishing()) {
         pub_.setup();
         answered_ = midi_->inquiries(pubHandle_);
+        if (endpointSink_) midi_->setEndpointSink(pubHandle_, endpointSink_);
     }
     return publishing();
+}
+
+void MidiTargets::setEndpointSink(uw::MidiSink* sink) {
+    endpointSink_ = sink;
+    if (midi_ && publishing()) midi_->setEndpointSink(pubHandle_, sink);
 }
 
 void MidiTargets::setGroups(std::uint8_t first, std::uint8_t count) {

@@ -54,7 +54,8 @@ std::string synopsis(const LayoutSetup& d, const LiveState& live) {
     if (const ArpConfig& a = d.arp; a.enabled) {
         char bpm[16];
         std::snprintf(bpm, sizeof bpm, "%g", std::round(a.bpm * 10) / 10);
-        std::string arp = std::string("Arp ") + arpPatternName(a.pattern) + " " + arpDivisionName(a.division) + " " + bpm + " bpm";
+        std::string arp = std::string("Arp ") + arpPatternName(a.pattern) + " " + arpDivisionName(a.division) + " " +
+                          (a.sync == ArpSync::MidiClock ? std::string("MIDI clock") : std::string(bpm) + " bpm");
         if (a.octaves > 1) arp += " " + std::to_string(a.octaves) + " oct";
         if (a.hold) arp += " hold";
         if (live.arpStopped) arp += " stopped";

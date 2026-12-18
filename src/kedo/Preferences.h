@@ -47,6 +47,11 @@ struct Preferences {
     // session (sessionPath), what a launch with no document opens again.
     std::string documentPath;
 
+    // Where the arpeggiator's MIDI clock comes from, besides the "KeyboardEDO
+    // Clock In" port: a source by name ("" = only the port). The machine's,
+    // as a studio's wiring is (decisions.md, "Following MIDI clock").
+    std::string clockSource;
+
     bool operator==(const Preferences&) const = default;
 };
 

@@ -58,12 +58,12 @@ void testOpensKeyEdo() {
     // Older KeyEDO documents have no MIDI fields: defaults.
     CHECK(d->output.channel == 0 && d->output.group == 0);
     CHECK(d->destination.empty());
-    // The arpeggiator's settings, by KeyEDO's names; its rate source isn't
-    // used, and is kept.
+    // The arpeggiator's settings, by KeyEDO's names; its rate source,
+    // "Internal" in KeyEDO's, is ours too (MIDI clock).
     CHECK(d->arp.enabled && d->arp.pattern == ArpPattern::DownUp && d->arp.division == ArpDivision::Sixteenth);
     CHECK(d->arp.bpm == 120 && d->arp.gate == 0.5 && d->arp.octaves == 1 && !d->arp.hold);
     CHECK(d->arp.velocity == ArpVelocity::AsPlayed);
-    CHECK(!d->extras.count("arpPattern") && d->extras.count("arpRateSource"));
+    CHECK(!d->extras.count("arpPattern") && !d->extras.count("arpRateSource") && d->arp.sync == ArpSync::Internal);
 }
 
 void testMidiFields() {
@@ -107,7 +107,7 @@ void testRoundTrip() {
     d.locked = true;
     d.arp = {.enabled = true, .pattern = ArpPattern::Random, .division = ArpDivision::EighthTriplet,
              .bpm = 96.5, .gate = 0.8, .octaves = 3, .velocity = ArpVelocity::Fixed, .fixedVelocity = 90,
-             .hold = true, .swing = 0.6, .slop = 12};
+             .hold = true, .swing = 0.6, .slop = 12, .sync = ArpSync::MidiClock};
     d.extras["hoverExpressionEnabled"] = "true";
     const auto back = parseLayoutSetup(writeLayoutSetup(d));
     CHECK(back.has_value());
@@ -119,7 +119,7 @@ void testRoundTrip() {
         expected.extras = back->extras;
         CHECK(*back == expected);
         CHECK(back->extras.count("hoverExpressionEnabled") && back->extras.at("hoverExpressionEnabled") == "true");
-        CHECK(back->extras.count("arpRateSource"));
+        CHECK(!back->extras.count("arpRateSource"));
     }
 }
 

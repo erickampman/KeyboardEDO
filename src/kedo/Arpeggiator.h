@@ -28,17 +28,26 @@ enum class ArpDivision {
 
 enum class ArpVelocity { AsPlayed, Fixed, Random };
 
+// Where the steps' time comes from: the Tempo knob, or MIDI clock from another
+// app or device (decisions.md, "Following MIDI clock"). KeyEDO's
+// arpRateSource, whose only value was "Internal".
+enum class ArpSync { Internal, MidiClock };
+
 inline constexpr int kArpPatterns = 6;
 inline constexpr int kArpDivisions = 10;
 inline constexpr int kArpVelocities = 3;
+inline constexpr int kArpSyncs = 2;
 
 // KeyEDO's names, as its documents store them ("Up-Down", "1/8T", "As Played").
 const char* arpPatternName(ArpPattern p);
 const char* arpDivisionName(ArpDivision d);
 const char* arpVelocityName(ArpVelocity v);
+const char* arpSyncName(ArpSync s);   // "Internal", "MIDI Clock"
 
 // A step's length in quarter notes.
 double quarterNotes(ArpDivision d);
+// And in MIDI clocks, 24 a quarter note: 1/16 is 6, 1/8T is 8.
+int clocksPerStep(ArpDivision d);
 
 struct ArpConfig {
     bool        enabled  = false;
@@ -57,6 +66,7 @@ struct ArpConfig {
     // more than a quarter of a step.
     double      swing    = 0.5;     // 0.5..0.75
     double      slop     = 0;       // ms, 0..50
+    ArpSync     sync     = ArpSync::Internal;
 
     // Seconds between steps.
     double stepLength() const;
@@ -85,6 +95,24 @@ public:
     // The default: 12 added to the pitch and the number, and an id of its own.
     static Note octaveAbove(const Note& note, int octaves);
     void seed(unsigned s) { random_.seed(s); }   // Random pattern and velocity
+
+    // MIDI clock, at `at` on the clock, as it arrives (any sync: the tempo is
+    // measured either way). With ArpSync::MidiClock the steps start on the
+    // clocks: a step every clocksPerStep(), counted from Start, so the
+    // pattern lines up with the sender's bars. Start restarts the pattern,
+    // Stop silences it (the notes stay), Continue carries on from where Song
+    // Position put it. Clocks with no Start ever seen (gear that sends only
+    // clocks) play too. No clock for kClockTimeout: silent until it's back.
+    void clockTick(double at);
+    void clockStart();
+    void clockContinue();
+    void clockStop();
+    void songPosition(int sixteenths);
+    static constexpr double kClockTimeout = 0.5;   // seconds
+    // The clock's tempo, measured, while clocks are arriving; else nullopt.
+    std::optional<double> clockBpm() const;
+    // Synced, notes to play, and no clock playing them (stopped, or none).
+    bool waitingForClock() const;
 
     // Sends what's due by now: note-offs at the gate, the next step's note.
     void advance();
@@ -166,6 +194,9 @@ private:
     };
 
     bool on() const { return config_.enabled; }
+    bool synced() const { return config_.sync == ArpSync::MidiClock; }
+    bool clockAlive(double now) const { return lastTick_ >= 0 && now - lastTick_ < kClockTimeout; }
+    double stepLength() const;   // seconds: the tempo's, or the clock's
     Slot* slot(int id);
     void rebuild();
     void start();
@@ -198,6 +229,13 @@ private:
     double next_ = 0;               // when the next one begins
     std::optional<Active> active_;  // the note the arpeggiator is sounding
     double offAt_ = 0;              // when its gate ends
+    // MIDI clock.
+    long   ticks_ = 0;              // the next clock's place, from Start (or Song Position)
+    bool   playing_ = false;        // after Start or Continue, until Stop
+    bool   transport_ = false;      // a Start, Stop or Continue seen: they rule
+    double lastTick_ = -1;          // when the last clock came (< 0: none)
+    double tickPeriod_ = 0;         // seconds between clocks, smoothed (0: unknown)
+    bool   due_ = false;            // synced: a clock began a step, at next_
 };
 
 } // namespace kedo

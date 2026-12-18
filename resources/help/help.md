@@ -203,7 +203,8 @@ The knob assignments are saved with the document. Their positions aren't: nothin
 The arpeggiator steps through the notes you hold, one at a time, and puts a pink dot on the key it's playing. Its controls are in the performance bar, in both modes; **On**, or the toolbar's Arpeggiator button, turns it on and off.
 - **Pattern**: Up, Down, Up-Down, Down-Up, As Played, or Random.
 - **Division**: a step's length, from a whole note (1/1) to 1/32, with triplets (1/2T to 1/16T).
-- **Tempo**: 1 to 999 beats per minute.
+- **Tempo**: 1 to 999 beats per minute. Following MIDI clock, it shows the clock's tempo instead.
+- **Sync**: **Internal** steps at the Tempo knob's rate; **MIDI Clock** steps on another app's or device's clock (StageHand, a DAW, a drum machine), so the pattern stays locked to it. See [Following MIDI clock](#clock).
 - **Gate**: how much of its step each note sounds, 1% to 100%.
 - **Octaves**: plays the pattern, then again an octave higher for each octave more (1 to 4).
 - **Swing**: every second step comes late; how much of a pair of steps the first takes, from 50% (straight) to 75%. 67% is a triplet feel.
@@ -214,6 +215,16 @@ The arpeggiator steps through the notes you hold, one at a time, and puts a pink
 - **Rests**: right-click a note the arpeggiator is playing, or press Alt (Option on the Mac) with its computer key, and it becomes a rest: its steps keep their time but play nothing, and an orange slash crosses its key. Do it again to hear it once more. Letting go of the note ends its rest.
 
 As with the knobs, double-click a knob to set it back, and click its value to type one. Each layout has its own arpeggiator settings.
+
+### Following MIDI clock {#clock}
+With **Sync** on **MIDI Clock**, steps start on the clock: a 1/16 step every sixth clock, counted from the sender's Start, so the pattern lines up with its bars. A note you play waits for the next step's clock. The sender's **Stop** silences the arpeggiator (the notes you hold or Hold keeps stay), and its **Start** plays the pattern from the beginning. If the clock stops coming, the arpeggiator falls silent until it's back, and the Tempo knob says "waiting". Space (with **Space starts and stops** ticked) stops it too; started again, the pattern begins at its first step on the next step's clock.
+
+Clock arrives these ways:
+- **KeyboardEDO Clock In**: a MIDI port other apps can send clock to. In a DAW, send MIDI clock to it.
+- **KeyboardEDO**: while KeyboardEDO publishes (the toolbar's Publish), clock sent to it plays the arpeggiator too.
+- **Clock from**: a source to listen to as well, such as StageHand's **StageHand Clock**, a DAW's output port, or a device. Your choice is remembered for this computer, not saved in the document.
+
+From StageHand, either choose **MIDI clock to: KeyboardEDO Clock In** (or **KeyboardEDO**) in the beat lights' ⋮ menu, or choose **MIDI clock for other apps** there and pick **StageHand Clock** under Clock from. Not both: each clock would come twice, and the arpeggiator would run at double speed.
 :::
 
 ::: {.callout .callout-note .card}

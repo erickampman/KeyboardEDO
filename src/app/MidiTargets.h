@@ -55,6 +55,11 @@ public:
 
     bool setPublish(bool on);
     bool publishing() const { return pubHandle_ != uw::kInvalidMidiDestination; }
+    // What other apps send to the published endpoint (MIDI clock: decisions.md,
+    // "Following MIDI clock") goes to `sink`, on the MIDI thread, while
+    // publishing; kept across setPublish(). nullptr stops it, for good once it
+    // returns.
+    void setEndpointSink(uw::MidiSink* sink);
 
     // Group, channel and the rest; the protocol is each target's own.
     void setConfig(const OutputConfig& config);
@@ -106,6 +111,7 @@ private:
     std::string wanted_;   // the destination asked for: id or name
     uw::MidiDestinationHandle destHandle_ = uw::kInvalidMidiDestination;
     uw::MidiDestinationHandle pubHandle_ = uw::kInvalidMidiDestination;
+    uw::MidiSink* endpointSink_ = nullptr;
 
     uw::ump::EndpointInfo identity_;   // what the published endpoint declares
     std::uint64_t answered_ = 0;       // its inquiries() when setup last went out

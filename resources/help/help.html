@@ -715,7 +715,12 @@ Arpeggiator button, turns it on and off.</p>
 Random.</li>
 <li><strong>Division</strong>: a step's length, from a whole note (1/1)
 to 1/32, with triplets (1/2T to 1/16T).</li>
-<li><strong>Tempo</strong>: 1 to 999 beats per minute.</li>
+<li><strong>Tempo</strong>: 1 to 999 beats per minute. Following MIDI
+clock, it shows the clock's tempo instead.</li>
+<li><strong>Sync</strong>: <strong>Internal</strong> steps at the Tempo
+knob's rate; <strong>MIDI Clock</strong> steps on another app's or
+device's clock (StageHand, a DAW, a drum machine), so the pattern stays
+locked to it. See <a href="#clock">Following MIDI clock</a>.</li>
 <li><strong>Gate</strong>: how much of its step each note sounds, 1% to
 100%.</li>
 <li><strong>Octaves</strong>: plays the pattern, then again an octave
@@ -750,6 +755,34 @@ go of the note ends its rest.</li>
 </ul>
 <p>As with the knobs, double-click a knob to set it back, and click its
 value to type one. Each layout has its own arpeggiator settings.</p>
+<h3 id="clock">Following MIDI clock</h3>
+<p>With <strong>Sync</strong> on <strong>MIDI Clock</strong>, steps
+start on the clock: a 1/16 step every sixth clock, counted from the
+sender's Start, so the pattern lines up with its bars. A note you play
+waits for the next step's clock. The sender's <strong>Stop</strong>
+silences the arpeggiator (the notes you hold or Hold keeps stay), and
+its <strong>Start</strong> plays the pattern from the beginning. If the
+clock stops coming, the arpeggiator falls silent until it's back, and
+the Tempo knob says "waiting". Space (with <strong>Space starts and
+stops</strong> ticked) stops it too; started again, the pattern begins
+at its first step on the next step's clock.</p>
+<p>Clock arrives these ways:</p>
+<ul>
+<li><strong>KeyboardEDO Clock In</strong>: a MIDI port other apps can
+send clock to. In a DAW, send MIDI clock to it.</li>
+<li><strong>KeyboardEDO</strong>: while KeyboardEDO publishes (the
+toolbar's Publish), clock sent to it plays the arpeggiator too.</li>
+<li><strong>Clock from</strong>: a source to listen to as well, such as
+StageHand's <strong>StageHand Clock</strong>, a DAW's output port, or a
+device. Your choice is remembered for this computer, not saved in the
+document.</li>
+</ul>
+<p>From StageHand, either choose <strong>MIDI clock to: KeyboardEDO
+Clock In</strong> (or <strong>KeyboardEDO</strong>) in the beat lights'
+⋮ menu, or choose <strong>MIDI clock for other apps</strong> there and
+pick <strong>StageHand Clock</strong> under Clock from. Not both: each
+clock would come twice, and the arpeggiator would run at double
+speed.</p>
 </section>
 <section id="scale" class="callout callout-note card">
 <h2>Scale</h2>

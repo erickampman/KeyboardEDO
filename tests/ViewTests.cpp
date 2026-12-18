@@ -237,6 +237,8 @@ void testSynopsis() {
     LiveState stopped;
     stopped.arpStopped = true;
     CHECK(synopsis(d, stopped).find("Arp Up-Down 1/8T 96 bpm 2 oct hold stopped") != std::string::npos);
+    d.arp.sync = ArpSync::MidiClock;   // the clock's tempo, not the knob's
+    CHECK(synopsis(d, {}).find("Arp Up-Down 1/8T MIDI clock 2 oct hold") != std::string::npos);
 }
 
 } // namespace
