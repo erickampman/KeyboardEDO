@@ -652,7 +652,7 @@ void clockStartStop() {
     clocks(r, 7);   // steps at 0 and 6: 1, 2
     CHECK((r.out.ons() == std::vector<int>{1, 2}));
     r.arp.clockStop();
-    CHECK(r.out.calls.back().what == "off" && r.arp.inPool(1) && r.arp.inPool(2) && r.arp.waitingForClock());
+    CHECK(r.out.calls.back().what == "off" && r.arp.inPool(1) && r.arp.inPool(2) && r.arp.stopped());
     clocks(r, 12);   // clocks after Stop (a sender that keeps clocking): nothing
     CHECK(r.out.ons().size() == 2);
     r.arp.clockStart();
@@ -718,6 +718,60 @@ void clockStoppedBySpace() {
     CHECK((r.out.ons() == std::vector<int>{1, 2, 1}));
 }
 
+// Space and the sender's transport are one switch, the last winning: Space
+// plays it on the clocks while the sender is stopped, on the grid counted
+// from its Start; Start restarts it; Space stops it while the sender plays.
+void clockSpaceAndTransport() {
+    Rig r({.enabled = true, .sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);
+    r.arp.noteOn(note(2, 64), 1000);
+    r.arp.clockStart();
+    clocks(r, 7);   // clocks 0..6: steps at 0 and 6
+    r.arp.clockStop();
+    clocks(r, 6);   // 7..12, the sender stopped but clocking: nothing
+    CHECK(r.out.ons().size() == 2 && r.arp.stopped());
+    r.arp.setStopped(false);   // Space
+    CHECK(r.arp.waitingForClock());
+    clocks(r, 5);   // 13..17: none begins a step
+    CHECK(r.out.ons().size() == 2);
+    clocks(r, 1);   // 18: the pattern from its first step
+    CHECK((r.out.ons() == std::vector<int>{1, 2, 1}));
+    r.arp.clockStart();   // the sender's Start: from the top, at its first clock
+    clocks(r, 1);
+    CHECK((r.out.ons() == std::vector<int>{1, 2, 1, 1}));
+    r.arp.setStopped(true);   // Space while the sender plays
+    clocks(r, 12);
+    CHECK(r.out.ons().size() == 4);
+    r.arp.clockContinue();   // and the sender's Continue starts it again
+    CHECK(!r.arp.stopped());
+    clocks(r, 6);   // 13..18: a step at 18
+    CHECK(r.out.ons().size() == 5);
+}
+
+// Turned on, or switched to the clock, while the sender is stopped: stopped,
+// whatever the preference; while it plays, playing, even waiting for Space.
+// Back to Internal, the sender's stop goes.
+void clockTransportOnTurningOn() {
+    Rig r({.sync = ArpSync::MidiClock});
+    r.arp.noteOn(note(1, 60), 1000);   // off: straight through
+    r.arp.clockStop();
+    r.arp.setConfig({.enabled = true, .sync = ArpSync::MidiClock});
+    CHECK(r.arp.stopped());
+    r.arp.setConfig({.enabled = true});
+    CHECK(!r.arp.stopped());
+    r.arp.setConfig({.enabled = true, .sync = ArpSync::MidiClock});
+    CHECK(r.arp.stopped());
+
+    Rig s({.sync = ArpSync::MidiClock});
+    s.arp.setStartsStopped(true);
+    s.arp.clockStart();
+    s.arp.setConfig({.enabled = true, .sync = ArpSync::MidiClock});
+    CHECK(!s.arp.stopped());
+    s.arp.noteOn(note(1, 60), 1000);
+    clocks(s, 1);   // clock 0 begins a step
+    CHECK(s.out.ons().size() == 1);
+}
+
 // Internal, clocks change nothing, but their tempo is measured.
 void clockIgnoredInternal() {
     Rig r;
@@ -759,5 +813,7 @@ int main() {
     clockAloneAndLost();
     clockSwing();
     clockIgnoredInternal();
+    clockSpaceAndTransport();
+    clockTransportOnTurningOn();
     return test::finish("Arpeggiator");
 }

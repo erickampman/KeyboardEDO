@@ -20,7 +20,9 @@ ImVec4 mix(ImVec4 a, ImVec4 b, float t) {
     return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t};
 }
 ImVec4 lighten(ImVec4 c, float t) { return mix(c, {1, 1, 1, c.w}, t); }
-ImU32 u32(ImVec4 c) { return ImGui::ColorConvertFloat4ToU32(c); }
+// Through the style's alpha, so the widgets dim inside BeginDisabled as
+// ImGui's own do.
+ImU32 u32(ImVec4 c) { return ImGui::GetColorU32(c); }
 
 const ImVec4 kWhite{1, 1, 1, 1};
 const ImVec4 kInk{0.88f, 0.90f, 0.93f, 1};   // the value boxes' text
@@ -140,7 +142,7 @@ bool knob(const char* id, float& value, float start, float diameter, const ImVec
     // The position: a bright dot near the rim.
     const float angle = kFrom + kSweep * value;
     d->AddCircleFilled({c.x + std::cos(angle) * r * 0.72f, c.y + std::sin(angle) * r * 0.72f},
-                       std::max(2.0f, r * 0.13f), IM_COL32(244, 247, 250, 255));
+                       std::max(2.0f, r * 0.13f), u32({244 / 255.0f, 247 / 255.0f, 250 / 255.0f, 1}));
     return value != before;
 }
 
@@ -201,7 +203,7 @@ bool slider(const char* id, float& value, float lo, float hi, float rest, ImVec2
     const float radius = thumb / 2;
     d->AddCircleFilled(v, radius * 0.95f, u32(colour::kSection));
     sphere(d, v, radius, accent, litFor());
-    d->AddCircleFilled(v, std::max(2.0f, radius * 0.17f), IM_COL32(244, 247, 250, 255));
+    d->AddCircleFilled(v, std::max(2.0f, radius * 0.17f), u32({244 / 255.0f, 247 / 255.0f, 250 / 255.0f, 1}));
     return value != before;
 }
 

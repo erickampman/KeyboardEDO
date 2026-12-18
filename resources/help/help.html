@@ -763,9 +763,16 @@ waits for the next step's clock. The sender's <strong>Stop</strong>
 silences the arpeggiator (the notes you hold or Hold keeps stay), and
 its <strong>Start</strong> plays the pattern from the beginning. If the
 clock stops coming, the arpeggiator falls silent until it's back, and
-the Tempo knob says "waiting". Space (with <strong>Space starts and
-stops</strong> ticked) stops it too; started again, the pattern begins
-at its first step on the next step's clock.</p>
+the Tempo knob says "waiting". With <strong>Space starts and
+stops</strong> ticked, Space and the sender's Start and Stop take turns:
+Space stops it while the sender plays, and starts it while the sender
+is stopped, if the sender keeps sending clock then (in StageHand, choose
+<strong>MIDI clock while stopped</strong> in the beat lights' ⋮ menu;
+most DAWs send none, and the arpeggiator waits for it); the sender's
+next Start or Stop takes over again.
+Started by Space, the pattern begins at its first step on the next
+step's clock. Turned on while the sender is stopped, the arpeggiator
+waits for its Start (or Space); while it plays, it plays at once.</p>
 <p>Clock arrives these ways:</p>
 <ul>
 <li><strong>KeyboardEDO Clock In</strong>: a MIDI port other apps can

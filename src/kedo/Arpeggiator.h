@@ -101,8 +101,11 @@ public:
     // clocks: a step every clocksPerStep(), counted from Start, so the
     // pattern lines up with the sender's bars. Start restarts the pattern,
     // Stop silences it (the notes stay), Continue carries on from where Song
-    // Position put it. Clocks with no Start ever seen (gear that sends only
-    // clocks) play too. No clock for kClockTimeout: silent until it's back.
+    // Position put it. Start and Continue start it and Stop stops it as
+    // Space does (stopped()), the last of them winning, so Space can play it
+    // on the clocks while the sender is stopped. Clocks with no Start ever
+    // seen (gear that sends only clocks) play too. No clock for
+    // kClockTimeout: silent until it's back.
     void clockTick(double at);
     void clockStart();
     void clockContinue();
@@ -123,7 +126,9 @@ public:
     // Stopped (Space; decisions.md, "Space stops and starts the arpeggiator"):
     // its note ends and the steps wait, while the pool keeps its notes and
     // takes new ones in silence. Started again, the pattern begins at its
-    // first step, at once. It stays stopped through Clear and Escape.
+    // first step, at once (synced, at the next step's clock). It stays
+    // stopped through Clear and Escape. Synced, the sender's Stop stops it
+    // and its Start or Continue starts it.
     void setStopped(bool stopped);
     bool stopped() const { return stopped_; }
     // Whether turning it on leaves it stopped, to be started by Space (the
@@ -219,7 +224,7 @@ private:
     std::size_t index_ = 0;         // the next step
     std::optional<Step> played_;    // the last one
     bool running_ = false;
-    bool stopped_ = false;          // by Space: the steps wait
+    bool stopped_ = false;          // by Space, or synced the sender's Stop: the steps wait
     bool startsStopped_ = false;    // turned on, it waits for Space
     // The steps' grid, straight, and where swing and slop move them from it.
     double last_ = 0;               // where the last step was on the grid
@@ -232,7 +237,7 @@ private:
     // MIDI clock.
     long   ticks_ = 0;              // the next clock's place, from Start (or Song Position)
     bool   playing_ = false;        // after Start or Continue, until Stop
-    bool   transport_ = false;      // a Start, Stop or Continue seen: they rule
+    bool   transport_ = false;      // a Start, Stop or Continue seen
     double lastTick_ = -1;          // when the last clock came (< 0: none)
     double tickPeriod_ = 0;         // seconds between clocks, smoothed (0: unknown)
     bool   due_ = false;            // synced: a clock began a step, at next_

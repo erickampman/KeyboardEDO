@@ -16,7 +16,9 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 - **Space starts and stops the arpeggiator**, with **Space starts and stops** ticked (in the
   Arpeggiator section; off at first). The arpeggiator then waits for Space when turned on, and
   the synopsis says "stopped"; started, the pattern begins at its first step. Stopped, it keeps its
-  notes and takes new ones in silence.
+  notes and takes new ones in silence. Following MIDI clock, Space and the sender's Start and
+  Stop take turns, so Space can start it while StageHand is stopped, if StageHand keeps sending
+  clock then (its **MIDI clock while stopped**).
 - **Reset keys** (Layout, in Edit mode): puts a custom layout's keys back as converting made them,
   in the current EDO, at their default sizes; Undo brings the edits back. The document remembers
   which layout it was converted from.

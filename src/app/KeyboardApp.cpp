@@ -2570,7 +2570,8 @@ void KeyboardApp::drawArpeggiator() {
         if (!prefsPath_.empty()) savePreferences(prefsPath_, prefs_);
     }
     ImGui::SetItemTooltip("Turned on, the arpeggiator waits for Space. Space stops the steps, keeping the notes;\n"
-                          "Space again starts the pattern from its first step");
+                          "Space again starts the pattern from its first step. Following MIDI clock, Space and\n"
+                          "the sender's Start and Stop take turns");
 
     const float combosTop = ImGui::GetCursorPosY();
     captionedCombo("Pattern", "##pattern", a.pattern, kPatterns, left, half, pink);
@@ -2612,20 +2613,24 @@ void KeyboardApp::drawArpeggiator() {
     char text[32];
     {
         const KnobCell cell{left, knobsTop, third, diameter, pink};
-        cell.caption("Tempo");
         if (a.sync == ArpSync::MidiClock) {
-            // The clock's, measured: the knob shows it, and can't be turned.
+            // The clock's, measured: the knob shows it, greyed, and can't be
+            // turned or typed.
             const std::optional<double> clock = arp_.clockBpm();
             float t = float(std::log(clock.value_or(a.bpm)) / std::log(999.0));
             ImGui::BeginDisabled();
+            cell.caption("Tempo");
             cell.knob("##tempo", t, float(std::log(120.0) / std::log(999.0)));
-            ImGui::EndDisabled();
+            ImGui::EndDisabled();   // the tooltip's text not greyed
             ImGui::SetItemTooltip(clock ? "The MIDI clock's tempo" : "No MIDI clock coming in");
+            ImGui::BeginDisabled();
             cell.atValue();
             if (clock) std::snprintf(text, sizeof text, "%.1f", *clock);
             else std::snprintf(text, sizeof text, "%s", arp_.waitingForClock() ? "waiting" : "no clock");
             ui::caption(text, third, pink);
+            ImGui::EndDisabled();
         } else {
+            cell.caption("Tempo");
             float t = float(std::log(a.bpm) / std::log(999.0));
             if (cell.knob("##tempo", t, float(std::log(120.0) / std::log(999.0))))
                 a.bpm = std::round(std::pow(999.0, double(t)) * 10) / 10;

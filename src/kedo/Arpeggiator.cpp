@@ -58,7 +58,9 @@ void Arpeggiator::setConfig(const ArpConfig& c) {
     // was pressed); on again, it plays them, and Clear (stop()) empties it.
     if (config_.enabled != old.enabled) {
         idle();
-        stopped_ = startsStopped_;
+        // Synced to a sender with a transport, it plays as that does;
+        // otherwise as the preference says.
+        stopped_ = synced() && transport_ ? !playing_ : startsStopped_;
         std::erase_if(pool_, [](const Slot& s) { return s.pressed; });
         if (on() && !pool_.empty() && !stopped_) start();
         return;
@@ -66,6 +68,10 @@ void Arpeggiator::setConfig(const ArpConfig& c) {
     // Another clock: start again from it (synced, at the next step's clock).
     if (config_.sync != old.sync) {
         idle();
+        // To the clock: stopped if its sender is. To Internal: a stop the
+        // sender gave goes, unless Space is how it starts.
+        if (synced()) stopped_ = stopped_ || (transport_ && !playing_);
+        else if (!startsStopped_) stopped_ = false;
         if (on() && !pool_.empty() && !stopped_) start();
         return;
     }
@@ -301,7 +307,7 @@ void Arpeggiator::clockTick(double at) {
         tickPeriod_ = 0;
     lastTick_ = at;
     const long place = ticks_++;
-    if (!on() || !synced() || stopped_ || (transport_ && !playing_) || pool_.empty()) return;
+    if (!on() || !synced() || stopped_ || pool_.empty()) return;
     if (place % clocksPerStep(config_.division) != 0) return;
     // This clock begins a step: odd steps of the grid swing.
     if (!running_) {
@@ -315,18 +321,27 @@ void Arpeggiator::clockTick(double at) {
     due_ = true;
 }
 
+// Synced, the sender's Start, Continue and Stop and Space are one switch, the
+// last of them winning (decisions.md, "Space and the sender's transport").
 void Arpeggiator::clockStart() {
     transport_ = playing_ = true;
     ticks_ = 0;
-    if (synced()) idle();   // from the pattern's start, at the first clock
+    if (!synced()) return;
+    stopped_ = false;
+    idle();   // from the pattern's start, at the first clock
 }
 
-void Arpeggiator::clockContinue() { transport_ = playing_ = true; }
+void Arpeggiator::clockContinue() {
+    transport_ = playing_ = true;
+    if (synced()) stopped_ = false;
+}
 
 void Arpeggiator::clockStop() {
     transport_ = true;
     playing_ = false;
-    if (synced()) idle();
+    if (!synced()) return;
+    stopped_ = true;
+    idle();
 }
 
 void Arpeggiator::songPosition(int sixteenths) {

@@ -749,9 +749,8 @@ KeyboardEDO follows; it doesn't send clock.
   it, keeping the pool (pressed, Hold's, rests); Continue carries on from
   where Song Position put it. A source that never sends Start, Stop or
   Continue plays on its clocks alone. No clock for half a second (the sender
-  quit, a cable out): silent until clocks come back. Stopped by Space, clocks
-  play nothing; started, the first step waits for its clock, not at once, so
-  the pattern stays on the sender's grid.
+  quit, a cable out): silent until clocks come back. Space shares the
+  transport's switch: below, "Space and the sender's transport".
 - **Input:** `ClockInput` (src/app), its own uw-core MidiInput: a virtual
   destination, "KeyboardEDO Clock In" (MIDI 1.0: clock is the same in both),
   and a source chosen by name in the bar ("Clock from"), kept in the
@@ -810,7 +809,43 @@ the author:
   who didn't know. Clearing it starts a stopped arpeggiator, as nothing
   else could, and turning the arpeggiator on starts it at once again.
 - With an external clock later, its own start and stop would drive the
-  arpeggiator; Space stays the way to do it by hand.
+  arpeggiator; Space stays the way to do it by hand. (Settled the next day:
+  "Space and the sender's transport".)
+
+## Space and the sender's transport (decided 2026-12-18)
+
+Found testing MIDI clock with StageHand: with StageHand stopped, Space
+couldn't start the arpeggiator, and while it played Space only muted it. Space and the transport were two gates in series, both
+needed. Settled with the author (option 2 of three; the others were
+documenting the two gates, or ignoring Space when synced):
+- **One switch, the last command winning.** Synced, the sender's Start and
+  Continue start the arpeggiator, its Stop stops it, and Space toggles it:
+  all set `stopped()`. So Space starts it on the clocks while the sender is
+  stopped, and the sender's next Start (from the top) or Stop takes over.
+  Stopped by the sender, the synopsis says "stopped", as for Space.
+- **On the grid:** started by Space, the first step waits for the clock
+  that begins a step, counted from the sender's last Start or Song
+  Position (the count runs on through Stop), so it stays on the sender's
+  steps, if not its bars.
+- **Turning it on, or choosing MIDI Clock,** with a sender whose transport
+  has been seen: stopped if it's stopped, playing if it plays, whatever
+  "Space starts and stops" says, so its Start alone is enough. Gear that
+  sends only clocks: as the preference says.
+- **Back to Internal,** a stop the sender gave goes, unless "Space starts
+  and stops" is ticked (Space can start it then). Internal, the transport
+  changes nothing.
+- **No clock, no steps:** started by Space with no clock coming in, it
+  waits for one, as the Tempo knob says. StageHand, as most DAWs, sends
+  none while stopped, so this needed a sender that keeps clocking. Playing
+  on its own tempo meanwhile was considered and turned down (the author's,
+  2026-12-18): KeyboardEDO stays a follower, and StageHand got an option,
+  "MIDI clock while stopped" (off at first, saved in its rig), that keeps
+  the clock going after Stop.
+- **Clearing "Space starts and stops"** starts a stopped arpeggiator, as
+  before, even while the sender is stopped: it plays on the clocks until
+  the sender's next Stop.
+- Tests: ArpeggiatorTests (`clockSpaceAndTransport`,
+  `clockTransportOnTurningOn`; `clockStartStop` now expects `stopped()`).
 
 `Arpeggiator::setStopped`, `stopped()` and `setStartsStopped`; tested in `ArpeggiatorTests`
 (`stopping`) and the synopsis in `ViewTests`.
