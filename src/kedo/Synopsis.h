@@ -15,6 +15,7 @@ struct LiveState {
     std::string destination;            // the destination's display name, "" for none
     bool        destinationFound = true;
     bool        publishing = false;
+    bool        arpStopped = false;     // the arpeggiator stopped by Space
 };
 
 std::string synopsis(const LayoutSetup& document, const LiveState& live);

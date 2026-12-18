@@ -92,6 +92,16 @@ public:
     std::optional<double> nextEvent() const;
     bool running() const { return running_ || active_.has_value(); }
 
+    // Stopped (Space; decisions.md, "Space stops and starts the arpeggiator"):
+    // its note ends and the steps wait, while the pool keeps its notes and
+    // takes new ones in silence. Started again, the pattern begins at its
+    // first step, at once. It stays stopped through Clear and Escape.
+    void setStopped(bool stopped);
+    bool stopped() const { return stopped_; }
+    // Whether turning it on leaves it stopped, to be started by Space (the
+    // "Space starts and stops" preference); otherwise it starts at once.
+    void setStartsStopped(bool s) { startsStopped_ = s; }
+
     // Silences its note and empties the pool, Hold or not (the Clear button,
     // All Notes Off, Escape, a new layout).
     void stop();
@@ -178,6 +188,8 @@ private:
     std::size_t index_ = 0;         // the next step
     std::optional<Step> played_;    // the last one
     bool running_ = false;
+    bool stopped_ = false;          // by Space: the steps wait
+    bool startsStopped_ = false;    // turned on, it waits for Space
     // The steps' grid, straight, and where swing and slop move them from it.
     double last_ = 0;               // where the last step was on the grid
     double grid_ = 0;               // where the next one is

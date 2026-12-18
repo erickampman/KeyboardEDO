@@ -233,6 +233,10 @@ void testSynopsis() {
     d.arp.octaves = 2;
     d.arp.hold = true;
     CHECK(synopsis(d, {}).find("Arp Up-Down 1/8T 96 bpm 2 oct hold") != std::string::npos);
+    // Stopped by Space.
+    LiveState stopped;
+    stopped.arpStopped = true;
+    CHECK(synopsis(d, stopped).find("Arp Up-Down 1/8T 96 bpm 2 oct hold stopped") != std::string::npos);
 }
 
 } // namespace

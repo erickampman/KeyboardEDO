@@ -38,6 +38,11 @@ struct Preferences {
     // Each note key shows its computer key (decisions.md, "Computer keyboard").
     bool showComputerKeys = true;
 
+    // Space stops and starts the arpeggiator (decisions.md, "Space stops and
+    // starts the arpeggiator"): turned on, it then waits for Space. Off at
+    // first, so the arpeggiator plays when turned on.
+    bool spaceStopsArp = false;
+
     // The .kedo bundle open when the app last quit ("" if untitled): with the
     // session (sessionPath), what a launch with no document opens again.
     std::string documentPath;

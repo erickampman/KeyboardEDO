@@ -533,6 +533,60 @@ void hoverThroughHold() {
 
 } // namespace
 
+// Space: stopped, the note ends and the steps wait, the pool keeping its
+// notes and taking new ones in silence; started, the pattern begins at its
+// first step, at once. Clear keeps it stopped; turning it off and on starts it,
+// unless it starts stopped ("Space starts and stops"), when it waits for Space.
+void stopping() {
+    Rig r({.enabled = true, .hold = true});
+    r.arp.noteOn(note(1, 60), 1000);
+    r.arp.noteOn(note(2, 64), 1000);
+    r.run(0.13);   // 1/16 at 120 bpm: 0.125 s a step
+    CHECK((r.out.ons() == std::vector<int>{1, 2}));
+    r.arp.setStopped(true);
+    CHECK(r.arp.stopped() && !r.arp.running() && !r.arp.nextEvent());
+    CHECK(r.out.calls.back().what == "off" && r.out.calls.back().id == 2);
+    // Played while stopped: into the pool, silent.
+    r.arp.noteOn(note(3, 67), 1000);
+    r.arp.noteOff(3);
+    r.run(1);
+    CHECK(r.out.count("on") == 2 && r.arp.inPool(1) && r.arp.inPool(3));
+    // Started: from the first step, now.
+    r.arp.setStopped(false);
+    CHECK(r.out.calls.back().what == "on" && r.out.calls.back().id == 1 && r.out.calls.back().at == r.now);
+    r.run(0.26);
+    CHECK((r.out.ons() == std::vector<int>{1, 2, 1, 2, 3}));
+    // Stopped through Clear: what's played after waits.
+    r.arp.setStopped(true);
+    r.arp.stop();
+    r.arp.noteOn(note(4, 62), 1000);
+    r.arp.noteOff(4);   // Hold keeps it
+    r.run(0.5);
+    CHECK(r.out.count("on") == 5 && r.arp.stopped());
+    // Off and on again: running, playing what Hold kept.
+    r.arp.setConfig({.enabled = false, .hold = true});
+    r.arp.setConfig({.enabled = true, .hold = true});
+    CHECK(!r.arp.stopped() && r.arp.running() && r.out.ons().back() == 4);
+
+    // Starting stopped: turned on, it waits, silent, for Space.
+    Rig s;
+    s.arp.setConfig({.enabled = false, .hold = true});
+    s.arp.setStartsStopped(true);
+    s.arp.keep(note(1, 60), 1000);
+    s.arp.setConfig({.enabled = true, .hold = true});
+    s.arp.noteOn(note(2, 64), 1000);
+    s.run(1);
+    CHECK(s.arp.stopped() && s.out.count("on") == 0);
+    s.arp.setStopped(false);
+    s.run(0.13);
+    CHECK((s.out.ons() == std::vector<int>{1, 2}));
+    // Set while it plays: it plays on.
+    Rig t;
+    t.arp.setStartsStopped(true);
+    t.arp.noteOn(note(1, 60), 1000);
+    CHECK(!t.arp.stopped() && t.out.count("on") == 1);
+}
+
 int main() {
     off();
     timing();
@@ -548,6 +602,7 @@ int main() {
     velocity();
     tempo();
     toggling();
+    stopping();
     expression();
     withPerformer();
     hoverThroughHold();

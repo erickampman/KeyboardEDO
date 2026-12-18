@@ -33,6 +33,7 @@ Preferences loadPreferences(const std::string& path) {
         flag("scaleOpen", p.scaleOpen);
         flag("editing", p.editing);
         flag("showComputerKeys", p.showComputerKeys);
+        flag("spaceStopsArp", p.spaceStopsArp);
         auto text = [&](const char* key, std::string& value) {
             if (j.contains(key) && j[key].is_string()) value = j[key].get<std::string>();
         };
@@ -48,6 +49,7 @@ bool savePreferences(const std::string& path, const Preferences& p) {
         {"publish", p.publish}, {"productInstanceId", p.productInstanceId}, {"panelOpen", p.panelOpen}, {"monitorOpen", p.monitorOpen},
         {"barOpen", p.barOpen}, {"wheelsOpen", p.wheelsOpen}, {"knobsOpen", p.knobsOpen}, {"arpOpen", p.arpOpen},
         {"scaleOpen", p.scaleOpen}, {"editing", p.editing}, {"showComputerKeys", p.showComputerKeys},
+        {"spaceStopsArp", p.spaceStopsArp},
         {"documentPath", p.documentPath}};
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     if (out) out << j.dump(2) << "\n";

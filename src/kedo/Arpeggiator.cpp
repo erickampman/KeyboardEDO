@@ -48,8 +48,9 @@ void Arpeggiator::setConfig(const ArpConfig& c) {
     // was pressed); on again, it plays them, and Clear (stop()) empties it.
     if (config_.enabled != old.enabled) {
         idle();
+        stopped_ = startsStopped_;
         std::erase_if(pool_, [](const Slot& s) { return s.pressed; });
-        if (on() && !pool_.empty()) start();
+        if (on() && !pool_.empty() && !stopped_) start();
         return;
     }
     if (!on()) return;
@@ -183,6 +184,13 @@ void Arpeggiator::idle() {
     sequence_.clear();
 }
 
+void Arpeggiator::setStopped(bool stopped) {
+    if (stopped == stopped_) return;
+    stopped_ = stopped;
+    idle();   // silent, and from the first step when started
+    if (!stopped_ && on() && !pool_.empty()) start();
+}
+
 void Arpeggiator::stop() {
     pool_.clear();
     idle();
@@ -268,7 +276,7 @@ void Arpeggiator::noteOn(const Note& note, std::uint16_t velocity) {
     }
     pool_.push_back(Slot{.note = note, .velocity = velocity});
     rebuild();
-    if (!running_) start();
+    if (!running_ && !stopped_) start();
 }
 
 // The first note plays at once, and the steps count from it.
@@ -286,7 +294,7 @@ void Arpeggiator::keep(const Note& note, std::uint16_t velocity, bool rest) {
     if (slot(note.id)) return;
     pool_.push_back(Slot{.note = note, .velocity = velocity, .pressed = false, .rest = rest});
     rebuild();
-    if (on() && !running_) start();
+    if (on() && !running_ && !stopped_) start();
 }
 
 void Arpeggiator::noteOff(int id) {

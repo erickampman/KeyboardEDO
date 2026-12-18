@@ -726,6 +726,43 @@ As built (2026-10-15):
 - Not done: MIDI clock or Flex Data tempo (KeyEDO's `rateSource` hook;
   controller roadmap 12), swing, and latching a new chord on a fresh press.
 
+## Space stops and starts the arpeggiator (decided 2026-12-17)
+
+Asked for while testing 0.9.3 with StageHand: Space did nothing. It wasn't a
+shortcut nor an assignable computer key, and the arpeggiator could only be
+turned on and off. It runs on its own Tempo; no host or StageHand transport
+reaches it (MIDI clock and Flex Data tempo are on the roadmap). Settled with
+the author:
+- **Space stops and starts the steps**, not the On switch: turning the
+  arpeggiator on or off releases what's pressed, and Space is pressed while
+  keys are held. Stopped, its note ends and the steps wait; the pool keeps
+  its notes (pressed, and kept by Hold) and takes new ones in silence, so a
+  chord can be set up with Hold and launched. Started, the pattern begins at
+  its first step, at once (as the first note does), so it can be started on
+  the beat by ear.
+- **Only while the arpeggiator is on**; otherwise Space does nothing. Not
+  while typing, nor with Cmd or Ctrl.
+- **Turned on, it waits for Space** (the author's, 2026-12-17): Space is
+  then its start button, so the On switch, the toolbar button, a layout or
+  document with it on (restored Hold notes too) leave it stopped, and
+  Space starts it on the beat without a stop first. Ticking the box while
+  it plays leaves it playing.
+- **It stays stopped** through Clear, Escape, All Notes Off and the changes
+  that carry held notes over. The stopped state isn't saved.
+- **Shown** by "stopped" at the end of the synopsis's Arp part, and by the
+  pink dot going (nothing is sounding); the pool's keys stay drawn as held.
+- **A checkbox, "Space starts and stops"**, in the Arpeggiator section under
+  On, Hold and Clear. An app preference (`spaceStopsArp`), not per layout,
+  as it's about the computer's keyboard. **Off at first** (the author's):
+  ticked, the arpeggiator is silent until Space, which would puzzle anyone
+  who didn't know. Clearing it starts a stopped arpeggiator, as nothing
+  else could, and turning the arpeggiator on starts it at once again.
+- With an external clock later, its own start and stop would drive the
+  arpeggiator; Space stays the way to do it by hand.
+
+`Arpeggiator::setStopped`, `stopped()` and `setStartsStopped`; tested in `ArpeggiatorTests`
+(`stopping`) and the synopsis in `ViewTests`.
+
 ## Identity and discovery (decided 2026-10-15, roadmap milestone 11)
 
 Settled with the author before the milestone:

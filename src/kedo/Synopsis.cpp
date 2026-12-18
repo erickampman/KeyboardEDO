@@ -57,6 +57,7 @@ std::string synopsis(const LayoutSetup& d, const LiveState& live) {
         std::string arp = std::string("Arp ") + arpPatternName(a.pattern) + " " + arpDivisionName(a.division) + " " + bpm + " bpm";
         if (a.octaves > 1) arp += " " + std::to_string(a.octaves) + " oct";
         if (a.hold) arp += " hold";
+        if (live.arpStopped) arp += " stopped";
         parts.push_back(arp);
     }
     if (live.latch) parts.push_back("Latch");

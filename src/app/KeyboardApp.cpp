@@ -137,6 +137,7 @@ KeyboardApp::KeyboardApp(SDL_Window* window, ImFont* monoFont, ImFont* brandFont
     appliedSpan_ = groupSpan(doc_);
     targets_.setGroups(appliedSpan_.first, appliedSpan_.count);
     targets_.setPublish(prefs_.publish || start.publish);
+    arp_.setStartsStopped(prefs_.spaceStopsArp);
     arp_.setConfig(settings_.arp);
     slew_.setTime(settings_.play.glideTime);
     controls_.setKnobs(doc_.knobs);
@@ -654,6 +655,12 @@ void KeyboardApp::handleEvent(const SDL_Event& e) {
         if (computerKey(e.key)) break;
         if (editingKeys() && !io.WantCaptureKeyboard && editKey(e.key)) break;
         if (e.key.key == SDLK_ESCAPE && !io.WantCaptureKeyboard) releaseAll();
+        // Space stops and starts the arpeggiator, when it's on and the
+        // preference allows (decisions.md, "Space stops and starts the
+        // arpeggiator"). Not while typing, nor with Cmd or Ctrl.
+        if (e.key.key == SDLK_SPACE && !e.key.repeat && !io.WantCaptureKeyboard && !io.WantTextInput &&
+            !(e.key.mod & (SDL_KMOD_GUI | SDL_KMOD_CTRL)) && prefs_.spaceStopsArp && settings_.arp.enabled)
+            arp_.setStopped(!arp_.stopped());
         if (e.key.key == SDLK_F1 && !e.key.repeat) openHelp();
         // Cmd (Mac) or Ctrl: O open, S save, Shift-S save as; = (or +) and -
         // zoom, and 0 back to zoom 1, about the keyboard's centre.
@@ -1580,6 +1587,7 @@ void KeyboardApp::drawToolbar() {
     LiveState live;
     live.latch = performer_.latchMode();
     live.publishing = targets_.publishing();
+    live.arpStopped = settings_.arp.enabled && arp_.stopped();
     if (!doc_.destination.empty()) {
         live.destination = doc_.destination;
         live.destinationFound = false;
@@ -2530,6 +2538,15 @@ void KeyboardApp::drawArpeggiator() {
     }
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("Let go of the notes Hold keeps, those latched, and those set aside while it's off");
+    if (ImGui::Checkbox("Space starts and stops", &prefs_.spaceStopsArp)) {
+        // From the next time it's turned on; it plays on now, and a stopped
+        // one starts when the box is cleared, as nothing else could start it.
+        arp_.setStartsStopped(prefs_.spaceStopsArp);
+        if (!prefs_.spaceStopsArp) arp_.setStopped(false);
+        if (!prefsPath_.empty()) savePreferences(prefsPath_, prefs_);
+    }
+    ImGui::SetItemTooltip("Turned on, the arpeggiator waits for Space. Space stops the steps, keeping the notes;\n"
+                          "Space again starts the pattern from its first step");
 
     const float combosTop = ImGui::GetCursorPosY();
     captionedCombo("Pattern", "##pattern", a.pattern, kPatterns, left, half, pink);

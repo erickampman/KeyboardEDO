@@ -154,6 +154,7 @@ Turn on **Computer keys** under View to play from your computer's keyboard. Each
 - **Alt** (Option on the Mac) with a key the arpeggiator is playing makes it a rest, or plays it again ([Arpeggiator](#arpeggiator)).
 - **Ctrl** with the mouse sends expression for the notes your computer keys are holding, and for latched notes and those the arpeggiator's Hold keeps: move the mouse as you would drag a key ([Expression](#expression)).
 - **Escape** releases every note.
+- **Space** starts and stops the arpeggiator, if you've ticked **Space starts and stops** ([Arpeggiator](#arpeggiator)).
 - With Cmd or Ctrl held, a key is a shortcut, not a note.
 :::
 
@@ -209,6 +210,7 @@ The arpeggiator steps through the notes you hold, one at a time, and puts a pink
 - **Slop**: each step early or late at random, by up to 0 to 50 ms (never more than a quarter of a step).
 - **Velocity**: **As played**, **Fixed** at a velocity you set with the knob beside it, or **Random**.
 - **Hold**: released notes keep playing, and new ones add to them; click one again to let it go. Turning the arpeggiator off keeps them, silent, to play again when it's back on, and they're still there the next time KeyboardEDO starts. **Clear** lets go of them, and of notes latched with Shift or Latch; so do All Notes Off, Escape, and turning Hold off.
+- **Space starts and stops** (off at first): tick it to make Space the arpeggiator's start button. Turned on, the arpeggiator then waits, silent, until you press Space, and the line across the top says "stopped"; notes you play meanwhile join it without sounding, so you can set up a chord with Hold. Space starts the pattern from its first step, at once, so you can start it on the beat, and Space again stops it, keeping its notes. This setting is KeyboardEDO's, not the layout's.
 - **Rests**: right-click a note the arpeggiator is playing, or press Alt (Option on the Mac) with its computer key, and it becomes a rest: its steps keep their time but play nothing, and an orange slash crosses its key. Do it again to hear it once more. Letting go of the note ends its rest.
 
 As with the knobs, double-click a knob to set it back, and click its value to type one. Each layout has its own arpeggiator settings.
@@ -266,6 +268,7 @@ KeyboardEDO doesn't send **MPE**. MPE is a MIDI 1.0 workaround for per-note expr
 | Cmd-0 | Zoom back to 100% |
 | F1 or Cmd-? | This help page |
 | Escape | Release every note, and what the arpeggiator holds |
+| Space | Start or stop the arpeggiator (if **Space starts and stops** is ticked) |
 | Shift (while playing) | Latch the notes played |
 | Ctrl (with the mouse) | Expression for notes held by computer keys, latched, or kept by Hold |
 
