@@ -5,6 +5,8 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-19
+
 ### Added
 
 - The arpeggiator follows MIDI clock: **Sync** (Internal or MIDI Clock) in its section. Steps
