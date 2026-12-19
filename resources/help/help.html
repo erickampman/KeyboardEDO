@@ -763,33 +763,35 @@ waits for the next step's clock. The sender's <strong>Stop</strong>
 silences the arpeggiator (the notes you hold or Hold keeps stay), and
 its <strong>Start</strong> plays the pattern from the beginning. If the
 clock stops coming, the arpeggiator falls silent until it's back, and
-the Tempo knob says "waiting". With <strong>Space starts and
-stops</strong> ticked, Space and the sender's Start and Stop take turns:
-Space stops it while the sender plays, and starts it while the sender
-is stopped, if the sender keeps sending clock then (in StageHand, choose
-<strong>MIDI clock while stopped</strong> in the beat lights' ⋮ menu;
-most DAWs send none, and the arpeggiator waits for it); the sender's
-next Start or Stop takes over again.
-Started by Space, the pattern begins at its first step on the next
-step's clock. Turned on while the sender is stopped, the arpeggiator
-waits for its Start (or Space); while it plays, it plays at once.</p>
+the Tempo knob says "waiting" (or "no clock" while there are no notes to
+play). With <strong>Space starts and stops</strong> ticked, Space and
+the sender's Start and Stop take turns: Space stops it while the sender
+plays, and starts it while the sender is stopped, if the sender keeps
+sending clock then (in StageHand, tick <strong>MIDI clock while
+stopped</strong> in the beat lights' ⋮ menu, under <strong>MIDI clock
+▸</strong>; most DAWs send none, and the arpeggiator waits for it); the
+sender's next Start or Stop takes over again. Started by Space, the
+pattern begins at its first step on the next step's clock. Turned on
+while the sender is stopped, the arpeggiator waits for its Start (or
+Space); while it plays, it plays at once.</p>
 <p>Clock arrives these ways:</p>
 <ul>
 <li><strong>KeyboardEDO Clock In</strong>: a MIDI port other apps can
 send clock to. In a DAW, send MIDI clock to it.</li>
 <li><strong>KeyboardEDO</strong>: while KeyboardEDO publishes (the
 toolbar's Publish), clock sent to it plays the arpeggiator too.</li>
-<li><strong>Clock from</strong>: a source to listen to as well, such as
-StageHand's <strong>StageHand Clock</strong>, a DAW's output port, or a
-device. Your choice is remembered for this computer, not saved in the
-document.</li>
+<li><strong>Clock from</strong>: <strong>Clock In port</strong> (the
+first choice) listens to that port alone; or choose a source to listen
+to as well, such as StageHand's <strong>StageHand Clock</strong>, a
+DAW's output port, or a device. Your choice is remembered for this
+computer, not saved in the document.</li>
 </ul>
-<p>From StageHand, either choose <strong>MIDI clock to: KeyboardEDO
-Clock In</strong> (or <strong>KeyboardEDO</strong>) in the beat lights'
-⋮ menu, or choose <strong>MIDI clock for other apps</strong> there and
-pick <strong>StageHand Clock</strong> under Clock from. Not both: each
-clock would come twice, and the arpeggiator would run at double
-speed.</p>
+<p>From StageHand, open the beat lights' ⋮ menu and its <strong>MIDI
+clock ▸</strong>: either choose <strong>MIDI clock to: KeyboardEDO Clock
+In</strong> (or <strong>KeyboardEDO</strong>), or tick <strong>MIDI
+clock for other apps</strong> there and pick <strong>StageHand
+Clock</strong> under Clock from. Not both: each clock would come twice,
+and the arpeggiator would run at double speed.</p>
 </section>
 <section id="scale" class="callout callout-note card">
 <h2>Scale</h2>

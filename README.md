@@ -26,7 +26,8 @@ has the source only.
 - **Keyboards made for EDOs.** A standard piano at 12-EDO, a diamond piano at other EDOs, tiled
   layouts of diamond or hexagonal keys at any EDO (most of them isomorphic), and custom layouts built key by key.
 - **Several layouts in one document.** A `.kedo` document holds layouts, each with its own tuning,
-  switched between while you play. An arpeggiator and a scale highlight are built in. Documents from
+  switched between while you play. An arpeggiator (which can follow MIDI clock, from StageHand, a DAW or a drum machine) and a scale
+  highlight are built in. Documents from
   KeyEDO, its macOS and iPadOS predecessor, import as one layout.
 
 The Unlikelyware synths play its notes at their exact pitch, and through
