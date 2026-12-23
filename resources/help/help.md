@@ -271,6 +271,7 @@ KeyboardEDO sends each note's exact pitch with MIDI 2.0's **Pitch 7.9** note att
 
 - Turn on MPE in the synth as well, as a **lower zone** with a per-note (member) bend range of **48 semitones**, the usual setting. KeyboardEDO sends both when notes start going to the synth, but some synths, Unlikelyware's among them, need their MPE switch turned on by hand.
 - Let every channel through: in a DAW, set the track's input to all channels; in StageHand, leave the row's channels at all.
+- **In Bitwig**, add KeyboardEDO as an MPE controller, since its Generic ones lose the bends and play the nearest 12-EDO notes. In Settings > Controllers, remove any Generic controller that uses KeyboardEDO, add **Roli > Seaboard GRAND**, and choose **KeyboardEDO** as both its input and its output. Set the track's input to **Seaboard GRAND**, and arm the track (its record button, red) or turn its monitoring on.
 - Up to 15 notes sound at once. A 16th ends the oldest.
 
 Where the receiver takes MIDI 2.0, leave MPE off: MIDI 2.0 does the same directly, with finer pitch and no limit of 15 notes. Unlikelyware's synths take both.
@@ -311,7 +312,8 @@ Where the receiver takes MIDI 2.0, leave MPE off: MIDI 2.0 does the same directl
 ## Troubleshooting {#troubleshooting}
 - **Notes are far too high in a DAW.** The DAW takes MIDI 1.0 from the published port, and the layout isn't 12-EDO. Turn on **MPE** under MIDI, so the badge reads **MPE**, and in the synth; see the MIDI 2.0 note under [MIDI Output](#midi).
 - **With MPE on, notes are out of tune.** The synth's MPE is off, or its per-note bend range isn't 48 semitones.
-- **No sound.** Check the badge: **not sending** means no destination is chosen and Publish is off (the antenna button). If you publish, make sure the receiving app has KeyboardEDO selected as an input. If the line under the toolbar says the arpeggiator is **stopped**, press Space, or turn the arpeggiator off.
+- **With MPE on, Bitwig still plays 12-EDO notes.** Add KeyboardEDO there as a Seaboard GRAND, not a Generic controller; see the MIDI 2.0 note under [MIDI Output](#midi).
+- **No sound.** Check the badge: **not sending** means no destination is chosen and Publish is off (the antenna button). If you publish, make sure the receiving app has KeyboardEDO selected as an input, and in a DAW that the track is armed or monitoring. If the line under the toolbar says the arpeggiator is **stopped**, press Space, or turn the arpeggiator off.
 - **The destination shows "(not found)".** Its device is unplugged or its app isn't running. KeyboardEDO opens it as soon as it appears.
 - **An app doesn't see "KeyboardEDO".** An app that was already running when KeyboardEDO started publishing may need to rescan its MIDI devices. In REAPER: Preferences > MIDI Inputs > Reset all MIDI devices.
 - **The badge reads "no MIDI output".** The system's MIDI couldn't be reached (on Linux: no `/dev/snd/seq`, or a kernel or alsa-lib without MIDI 2.0 support). The monitor still shows what would be sent.

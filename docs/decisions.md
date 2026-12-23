@@ -470,6 +470,12 @@ for KeyboardEDO, on a user's request: many synths and hosts take only MIDI
   (2026-12-23), and measured over CoreMIDI: with MPE on, the same keys arrive
   within 0.3 cents. The help said "the nearest 12-EDO note" for both; now it
   tells them apart.
+- **Bitwig needs an MPE controller entry** (found 2026-12-23, 6.1.4 on the
+  Mac): its Generic controllers don't turn on MPE, so the nearest keys play
+  without their bends. Its Roli Seaboard GRAND script fits what KeyboardEDO
+  sends (master channel 1, +/-48 semitones), and a track then plays 31-EDO in
+  tune. A Bitwig controller script of KeyboardEDO's own would save the user
+  that; not written.
 - **The encoder is uw-core's `MpeEncoder`**, so EDOSpread12 (its "Later" list)
   can use it: a lower zone, master channel 1, members 2-16; the nearest key
   and a bend at +/-48 semitones (0.6-cent steps), sent before the note on.

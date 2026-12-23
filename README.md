@@ -83,7 +83,9 @@ Some Linux DAWs don't see KeyboardEDO's own MIDI port, so send it to a port they
   ```
 
 Both take MIDI 1.0, so KeyboardEDO sends each note as the nearest 12-EDO note. For microtones, turn
-on **MPE** (Settings, under MIDI) and play a synth with its MPE on. Or, in Bitwig, play a 12-EDO layout into a note effect that makes them, such as
+on **MPE** (Settings, under MIDI) and play a synth with its MPE on; Bitwig also needs KeyboardEDO's
+port added as an MPE controller, as the help says under MIDI Output (checked on the Mac so far). Or,
+in Bitwig, play a 12-EDO layout into a note effect that makes them, such as
 [EDOSpread12](https://github.com/erickampman/EDOSpread12), in front of the synth. In REAPER that
 doesn't help: the note effect gets MIDI 1.0 too, and its notes play as the nearest semitone.
 (On the Mac, Logic Pro takes MIDI 2.0 and plays every layout exactly, and EDOSpread12's AUv2 keeps

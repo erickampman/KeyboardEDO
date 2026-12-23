@@ -901,6 +901,13 @@ synth, but some synths, Unlikelyware's among them, need their MPE switch
 turned on by hand.</li>
 <li>Let every channel through: in a DAW, set the track's input to all
 channels; in StageHand, leave the row's channels at all.</li>
+<li><strong>In Bitwig</strong>, add KeyboardEDO as an MPE controller,
+since its Generic ones lose the bends and play the nearest 12-EDO notes.
+In Settings &gt; Controllers, remove any Generic controller that uses
+KeyboardEDO, add <strong>Roli &gt; Seaboard GRAND</strong>, and choose
+<strong>KeyboardEDO</strong> as both its input and its output. Set the
+track's input to <strong>Seaboard GRAND</strong>, and arm the track (its
+record button, red) or turn its monitoring on.</li>
 <li>Up to 15 notes sound at once. A 16th ends the oldest.</li>
 </ul>
 <p>Where the receiver takes MIDI 2.0, leave MPE off: MIDI 2.0 does the
@@ -1013,12 +1020,15 @@ Hold</td>
 href="#midi">MIDI Output</a>.</li>
 <li><strong>With MPE on, notes are out of tune.</strong> The synth's MPE
 is off, or its per-note bend range isn't 48 semitones.</li>
+<li><strong>With MPE on, Bitwig still plays 12-EDO notes.</strong> Add
+KeyboardEDO there as a Seaboard GRAND, not a Generic controller; see the
+MIDI 2.0 note under <a href="#midi">MIDI Output</a>.</li>
 <li><strong>No sound.</strong> Check the badge: <strong>not
 sending</strong> means no destination is chosen and Publish is off (the
 antenna button). If you publish, make sure the receiving app has
-KeyboardEDO selected as an input. If the line under the toolbar says the
-arpeggiator is <strong>stopped</strong>, press Space, or turn the
-arpeggiator off.</li>
+KeyboardEDO selected as an input, and in a DAW that the track is armed
+or monitoring. If the line under the toolbar says the arpeggiator is
+<strong>stopped</strong>, press Space, or turn the arpeggiator off.</li>
 <li><strong>The destination shows "(not found)".</strong> Its device is
 unplugged or its app isn't running. KeyboardEDO opens it as soon as it
 appears.</li>
