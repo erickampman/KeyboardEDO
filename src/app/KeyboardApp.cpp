@@ -21,6 +21,7 @@
 #include "kedo/ComputerKeys.h"
 #include "kedo/CustomLayout.h"
 #include "kedo/Synopsis.h"
+#include "uw/help/AboutPage.h"
 
 extern const unsigned char kBrandLogo[];   // the toolbar's Unlikelyware logo (PNG)
 extern const unsigned int kBrandLogoSize;
@@ -191,10 +192,11 @@ void KeyboardApp::releaseAll() {
 // The Performer's settings: the document's, except that with expression sent
 // as MIDI 1.0, pitch bend and controllers can only be channel-wide (MIDI 1.0
 // has no per-note forms), so the first finger drives them rather than every
-// finger bending the one channel. Polyphonic pressure is MIDI 1.0 too.
+// finger bending the one channel. Polyphonic pressure is MIDI 1.0 too. MPE
+// gives each note a channel, so there every scope applies.
 PlayConfig KeyboardApp::playConfig() const {
     PlayConfig p = settings_.play;
-    if (settings_.output.midi1Expression)
+    if (settings_.output.midi1Expression && !settings_.output.mpe)
         p.bendScope = p.controllerScope = ExpressionScope::Channel;
     return p;
 }
@@ -665,7 +667,9 @@ void KeyboardApp::handleEvent(const SDL_Event& e) {
         if ((e.key.key == SDLK_LCTRL || e.key.key == SDLK_RCTRL) && !e.key.repeat)
             performer_.hoverBegin(viewport_.toLayout(mouseAt_));
         // The help window has the keys it's given (scrolling, Esc), not the keyboard.
-        if (help_.focused() && !(e.key.mod & (SDL_KMOD_GUI | SDL_KMOD_CTRL)) && e.key.key != SDLK_F1) break;
+        if ((help_.focused() || about_.focused()) && !(e.key.mod & (SDL_KMOD_GUI | SDL_KMOD_CTRL)) &&
+            e.key.key != SDLK_F1)
+            break;
         if (computerKey(e.key)) break;
         if (editingKeys() && !io.WantCaptureKeyboard && editKey(e.key)) break;
         if (e.key.key == SDLK_ESCAPE && !io.WantCaptureKeyboard) releaseAll();
@@ -771,6 +775,7 @@ void KeyboardApp::frame() {
     if (!editingKeys() || resetting) viewport_.clampTo(layout_->bounds());
     drawKeyboard(ImGui::GetBackgroundDrawList());
     help_.draw("KeyboardEDO Help", uiFont_, ImTextureID(intptr_t(logo_)), logoAspect_);
+    about_.draw("About KeyboardEDO", uiFont_, ImTextureID(intptr_t(logo_)), logoAspect_);
     flush();
     updateTitle();
 }
@@ -821,7 +826,8 @@ void KeyboardApp::applySettings() {
         arp_.setConfig(settings_.arp);
     }
     if (!(doc_.knobs == controls_.knobs())) controls_.setKnobs(doc_.knobs);
-    if (!(settings_.play == applied_.play) || settings_.output.midi1Expression != applied_.output.midi1Expression)
+    if (!(settings_.play == applied_.play) || settings_.output.midi1Expression != applied_.output.midi1Expression ||
+        settings_.output.mpe != applied_.output.mpe)
         performer_.setConfig(playConfig());
     if (settings_.play.glideTime != applied_.play.glideTime) slew_.setTime(settings_.play.glideTime);
     if (keysChanged) {
@@ -1456,6 +1462,20 @@ void KeyboardApp::openHelp() {
     help_.open();
 }
 
+// About KeyboardEDO (uw-core's AboutPage, in a HelpPanel of its own): the
+// version is KEDO_VERSION_DISPLAY, from CMakeLists.txt. The logo is the
+// toolbar's, built in, so About needs nothing installed.
+void KeyboardApp::openAbout() {
+    if (!about_.loaded()) {
+        about_.load(uw::help::aboutPage({"KeyboardEDO", KEDO_VERSION_DISPLAY,
+                                         "On-screen MIDI 2.0 keyboard for any equal division of the octave.",
+                                         "https://github.com/erickampman/KeyboardEDO"}));
+        about_.openUrl = [](const std::string& url) { SDL_OpenURL(url.c_str()); };
+        about_.setInitialSize(460, 340);
+    }
+    about_.open();
+}
+
 // The Unlikelyware logo and the two-colour "KeyboardEDO" wordmark, as the
 // plugins' top strips have (IFSynth's "IFS" + "ynth"), but in the app's
 // blues rather than the logo's tan and terracotta: the keyboards' slate
@@ -1506,6 +1526,12 @@ void KeyboardApp::drawBrand(float height, float rowY) {
     word("Keyboard", ImColor(159, 191, 224));
     word("EDO", ImColor(66, 150, 250));   // ImGui's dark-style accent
     ImGui::Dummy({x - tracking - at.x, height});
+    // A click on the wordmark opens About (the version and the links).
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        ImGui::SetTooltip("About KeyboardEDO");
+    }
+    if (ImGui::IsItemClicked()) openAbout();
     ImGui::PopFont();
     ImGui::SameLine(0, 2 * ImGui::GetStyle().ItemSpacing.x);
     ImGui::SetCursorPosY(rowY);
@@ -1558,6 +1584,7 @@ void KeyboardApp::drawToolbar() {
 
     // The badge, centred: what the destination gets (KeyEDO's).
     const char* badge = !targets_.available()           ? "no MIDI output"
+                        : settings_.output.mpe && (targets_.destinationOpen() || targets_.publishing()) ? "MPE"
                         : targets_.destinationOpen()    ? (targets_.destinationProtocol() == uw::MidiProtocol::Midi2
                                                                ? "MIDI 2.0" : "MIDI 1.0")
                         : targets_.publishing()         ? "MIDI 2.0"
@@ -2094,6 +2121,38 @@ float KeyboardApp::drawPanel() {
     }
     if (prefs_.editing) endSection();
 
+    if (prefs_.editing && section("MIDI")) {
+        int group = o.group + 1, channel = o.channel + 1;
+        if (ImGui::InputInt("Group", &group)) o.group = std::uint8_t(std::clamp(group, 1, 16) - 1);
+        ImGui::BeginDisabled(o.mpe);   // MPE uses them all
+        if (ImGui::InputInt("Channel", &channel)) o.channel = std::uint8_t(std::clamp(channel, 1, 16) - 1);
+        ImGui::EndDisabled();
+        float bend = float(o.bendRange), perNoteBend = float(o.perNoteBendRange);
+        if (ImGui::InputFloat("Bend range", &bend, 1, 12, "%.0f st")) o.bendRange = std::clamp(double(bend), 0.0, 96.0);
+        if (ImGui::InputFloat("Per-note bend", &perNoteBend, 1, 12, "%.0f st"))
+            o.perNoteBendRange = std::clamp(double(perNoteBend), 0.0, 96.0);
+        ImGui::Checkbox("MPE", &o.mpe);
+        ImGui::SetItemTooltip(
+            "Send MPE (MIDI 1.0), for microtones on synths and in hosts that don't take\n"
+            "MIDI 2.0: each note has a channel of its own, 2 to 16, bent to its exact\n"
+            "pitch, so up to 15 notes sound at once. Turn on MPE in the synth too, with a\n"
+            "per-note bend range of 48. Leave this off for MIDI 2.0 receivers\n"
+            "(StageHand, Logic Pro), unless the synth there needs MPE.");
+        ImGui::BeginDisabled(o.mpe);
+        ImGui::Checkbox("Expression as MIDI 1.0", &o.midi1Expression);
+        ImGui::SetItemTooltip(
+            "Send pitch bend, controllers and pressure as MIDI 1.0 messages, even to\n"
+            "a MIDI 2.0 receiver, as KeyEDO did: Logic Pro and other DAWs mishandle\n"
+            "MIDI 2.0 bend and controllers. Notes stay MIDI 2.0, with exact pitch.\n"
+            "Turn off for receivers that handle MIDI 2.0 fully (StageHand, Umpire),\n"
+            "to get 32-bit and per-note expression.");
+        ImGui::Checkbox("Per-Note Management", &o.perNoteManagement);
+        ImGui::SetItemTooltip("Reset a note's per-note bend and controllers when it's struck again (MIDI 2.0)");
+        ImGui::EndDisabled();
+        ImGui::TextDisabled("Where notes go: the antenna button.");
+    }
+    if (prefs_.editing) endSection();
+
     // The combo inside has the same label: "##kind" gives it its own ID.
     if (prefs_.editing && section("Layout")) {
         enumCombo("Layout##kind", l.kind, kLayouts, ImGui::CalcItemWidth());
@@ -2203,8 +2262,8 @@ float KeyboardApp::drawPanel() {
     if (prefs_.editing && section("Playing")) {
         enumCombo("Drag", p.drag, kDrags, ImGui::CalcItemWidth());
         if (p.drag == DragBehavior::Gliss) {
-            ImGui::Checkbox("Glide (Pitch 7.25)", &p.glide);
-            ImGui::SetItemTooltip("Slide one note's pitch from key to key instead of striking each (MIDI 2.0)");
+            ImGui::Checkbox(o.mpe ? "Glide" : "Glide (Pitch 7.25)", &p.glide);
+            ImGui::SetItemTooltip("Slide one note's pitch from key to key instead of striking each (MIDI 2.0 or MPE)");
             if (p.glide) {
                 // Off at the left, slower to the right. Logarithmic: the quick
                 // slides (well under a second an octave) want room.
@@ -2244,27 +2303,30 @@ float KeyboardApp::drawPanel() {
             const bool bends = p.horizontal == HorizontalControl::PitchBend || p.vertical == VerticalControl::PitchBend;
             const char* const midi1Only = "Channel only while expression is sent as MIDI 1.0 (MIDI section):\n"
                                           "MIDI 1.0 has no per-note form, so the first finger down drives it";
+            const bool channelOnly = o.midi1Expression && !o.mpe;
             if (bends) {
-                ExpressionScope shown = o.midi1Expression ? ExpressionScope::Channel : p.bendScope;
-                ImGui::BeginDisabled(o.midi1Expression);
+                ExpressionScope shown = channelOnly ? ExpressionScope::Channel : p.bendScope;
+                ImGui::BeginDisabled(channelOnly);
                 if (enumCombo("Bend scope", shown, kScopes, ImGui::CalcItemWidth())) p.bendScope = shown;
                 ImGui::EndDisabled();
-                ImGui::SetItemTooltip("%s", o.midi1Expression ? midi1Only
+                ImGui::SetItemTooltip("%s", channelOnly ? midi1Only
                                                               : "Per note: each finger bends only its own note (MIDI 2.0\n"
-                                                                "per-note pitch bend). Channel: the first finger bends all");
+                                                                "per-note pitch bend, or MPE). Channel: the first finger bends all");
             }
             if (p.vertical == VerticalControl::Controller) {
-                ExpressionScope shown = o.midi1Expression ? ExpressionScope::Channel : p.controllerScope;
-                ImGui::BeginDisabled(o.midi1Expression);
+                ExpressionScope shown = channelOnly ? ExpressionScope::Channel : p.controllerScope;
+                ImGui::BeginDisabled(channelOnly);
                 if (enumCombo("Controller scope", shown, kScopes, ImGui::CalcItemWidth())) p.controllerScope = shown;
                 ImGui::EndDisabled();
-                ImGui::SetItemTooltip("%s", o.midi1Expression ? midi1Only
-                                                              : "Per note: a registered per-note controller (MIDI 2.0).\n"
+                ImGui::SetItemTooltip("%s", channelOnly ? midi1Only
+                                                              : "Per note: a registered per-note controller (MIDI 2.0),\n"
+                                                                "or a CC on the note's own channel (MPE).\n"
                                                                 "Channel: a CC, from the first finger");
             }
             if (p.vertical == VerticalControl::Pressure) {
                 enumCombo("Pressure scope", p.pressureScope, kPressureScopes, ImGui::CalcItemWidth());
-                ImGui::SetItemTooltip("Poly: each finger's own note (polyphonic key pressure).\n"
+                ImGui::SetItemTooltip("Poly: each finger's own note (polyphonic key pressure; with MPE,\n"
+                                      "its channel's pressure).\n"
                                       "Channel: channel pressure, from the first finger");
             }
         }
@@ -2272,27 +2334,6 @@ float KeyboardApp::drawPanel() {
         ImGui::Checkbox("Strike velocity", &p.strikeVelocity);
         ImGui::SetItemTooltip("Louder toward the top of a key");
         if (p.strikeVelocity) ui::sliderRow("Minimum", p.strikeVelocityMin, 1, 126, ui::colour::kAccent);
-    }
-    if (prefs_.editing) endSection();
-
-    if (prefs_.editing && section("MIDI")) {
-        int group = o.group + 1, channel = o.channel + 1;
-        if (ImGui::InputInt("Group", &group)) o.group = std::uint8_t(std::clamp(group, 1, 16) - 1);
-        if (ImGui::InputInt("Channel", &channel)) o.channel = std::uint8_t(std::clamp(channel, 1, 16) - 1);
-        float bend = float(o.bendRange), perNoteBend = float(o.perNoteBendRange);
-        if (ImGui::InputFloat("Bend range", &bend, 1, 12, "%.0f st")) o.bendRange = std::clamp(double(bend), 0.0, 96.0);
-        if (ImGui::InputFloat("Per-note bend", &perNoteBend, 1, 12, "%.0f st"))
-            o.perNoteBendRange = std::clamp(double(perNoteBend), 0.0, 96.0);
-        ImGui::Checkbox("Expression as MIDI 1.0", &o.midi1Expression);
-        ImGui::SetItemTooltip(
-            "Send pitch bend, controllers and pressure as MIDI 1.0 messages, even to\n"
-            "a MIDI 2.0 receiver, as KeyEDO did: Logic Pro and other DAWs mishandle\n"
-            "MIDI 2.0 bend and controllers. Notes stay MIDI 2.0, with exact pitch.\n"
-            "Turn off for receivers that handle MIDI 2.0 fully (StageHand, Umpire),\n"
-            "to get 32-bit and per-note expression.");
-        ImGui::Checkbox("Per-Note Management", &o.perNoteManagement);
-        ImGui::SetItemTooltip("Reset a note's per-note bend and controllers when it's struck again (MIDI 2.0)");
-        ImGui::TextDisabled("Where notes go: the antenna button.");
     }
     if (prefs_.editing) endSection();
 

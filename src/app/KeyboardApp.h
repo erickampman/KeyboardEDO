@@ -76,6 +76,11 @@ public:
     // The arpeggiator playing counts, so the key it's on is drawn.
     bool animating() const;
 
+    // About KeyboardEDO: the name, the version (with its commit, off a
+    // release's tag) and the links, in a window of the app's own. A click on
+    // the toolbar's wordmark opens it, and on the Mac the app menu's About.
+    void openAbout();
+
 private:
     enum class Dialog { Open, Import, SaveAs };
 
@@ -256,6 +261,7 @@ private:
     std::vector<std::pair<Dialog, std::string>> dialogResults_;
     std::string status_;      // the last file error, shown in the bar
     uw::help::HelpPanel help_;   // openHelp()'s window, drawn by frame()
+    uw::help::HelpPanel about_;  // openAbout()'s, drawn by frame() too
 
     // The editor's state. Undo keeps the keys and the selection.
     struct EditState {

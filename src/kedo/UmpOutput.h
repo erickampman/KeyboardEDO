@@ -5,6 +5,7 @@
 
 #include "kedo/NoteSink.h"
 #include "uw/ump/MidiMessage.h"
+#include "uw/ump/MpeEncoder.h"
 
 // Turns NoteSink calls into UMP. MIDI 2.0 is the primary form; a MIDI 1.0
 // destination gets MT 0x2 messages made from it. Everything it sends comes
@@ -41,6 +42,14 @@ struct OutputConfig {
     // decisions.md, "Expression as MIDI 1.0".
     bool midi1Expression = true;
 
+    // Send MPE instead, whatever the destination's protocol: MIDI 1.0 with
+    // each note on a channel of its own (2-16), bent to its exact pitch, and
+    // per-note expression on that channel; channel-wide expression goes to
+    // the master, channel 1. For synths and hosts that take only MIDI 1.0.
+    // The channel above, notes' own channels, Per-Note Management and
+    // midi1Expression don't apply. decisions.md, "MPE output".
+    bool mpe = false;
+
     bool operator==(const OutputConfig&) const = default;
 };
 
@@ -48,14 +57,19 @@ class UmpOutput final : public NoteSink {
 public:
     explicit UmpOutput(const OutputConfig& config);
 
-    void setConfig(const OutputConfig& config) { config_ = config; }
+    // End what's sounding first (allNotesOff()).
+    void setConfig(const OutputConfig& config) {
+        config_ = config;
+        zones_.clear();
+    }
     const OutputConfig& config() const { return config_; }
 
-    // Messages a receiver needs before playing: the bend ranges.
+    // Messages a receiver needs before playing: the bend ranges, and for MPE
+    // the zone.
     void setup();
 
     // Note-off for every sounding note, then All Notes Off (CC 123) on each
-    // group and channel used, as KeyEDO.
+    // group and channel used, as KeyEDO; for MPE, on the master channel.
     void allNotesOff();
 
     // NoteSink
@@ -93,8 +107,20 @@ private:
     void registeredController(std::uint8_t bank, std::uint8_t index, std::uint32_t value);
     const Sounding* sounding(int id) const;
 
+    // MPE: a zone per group in use (a note can name its own), set up when it's
+    // first played. `call` writes one MpeEncoder call's messages.
+    uw::ump::MpeEncoder& zone(std::uint8_t group);
+    void setupZone(uw::ump::MpeEncoder& zone);
+    template <typename F> void emitMpe(std::uint8_t group, F call) {
+        uw::ump::MpeEncoder& z = zone(group);   // may write its setup
+        uw::MidiMessage m[uw::ump::MpeEncoder::kMaxOut];
+        const std::size_t n = call(z, m);
+        out_.insert(out_.end(), m, m + n);
+    }
+
     OutputConfig config_;
     std::map<int, Sounding> sounding_;   // by Note::id
+    std::map<std::uint8_t, uw::ump::MpeEncoder> zones_;   // MPE's, by group
     std::vector<uw::MidiMessage> out_;
 };
 

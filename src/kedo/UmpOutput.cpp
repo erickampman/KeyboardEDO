@@ -40,6 +40,8 @@ constexpr std::uint8_t kPitch7_9Attribute = std::uint8_t(uw::ump::NoteAttribute:
 constexpr std::uint8_t kPitch7_25Controller = 3;   // registered per-note controller
 constexpr std::uint8_t kResetFlag = 0x01;          // Per-Note Management "S"
 
+std::uint8_t unipolar7(double v) { return std::uint8_t(uw::ump::scaleDown(unipolar32(v), 32, 7)); }
+
 } // namespace
 
 UmpOutput::UmpOutput(const OutputConfig& config) : config_(config) {}
@@ -62,6 +64,11 @@ void UmpOutput::emit2(std::uint8_t group, std::uint8_t channel, std::uint8_t sta
 
 // Channel-wide messages are all expression or setup.
 void UmpOutput::emitChannel(std::uint8_t status, std::uint8_t index1, std::uint8_t index2, std::uint32_t data) {
+    if (config_.mpe) {   // the master channel's
+        zone(config_.group);
+        emit2(config_.group, 0, status, index1, index2, data, false);
+        return;
+    }
     emit2(config_.group, config_.channel, status, index1, index2, data, midi2Expression());
 }
 
@@ -74,7 +81,24 @@ void UmpOutput::registeredController(std::uint8_t bank, std::uint8_t index, std:
     emitChannel(st(Status::RegisteredController), bank, index, value);
 }
 
+uw::ump::MpeEncoder& UmpOutput::zone(std::uint8_t group) {
+    const auto [it, added] = zones_.try_emplace(group, group);
+    if (added) setupZone(it->second);
+    return it->second;
+}
+
+void UmpOutput::setupZone(uw::ump::MpeEncoder& zone) {
+    uw::MidiMessage m[uw::ump::MpeEncoder::kMaxSetup];
+    const std::size_t n = zone.setup(config_.bendRange, m);
+    out_.insert(out_.end(), m, m + n);
+}
+
 void UmpOutput::setup() {
+    if (config_.mpe) {
+        zones_.try_emplace(config_.group, config_.group);
+        for (auto& [group, zone] : zones_) setupZone(zone);
+        return;
+    }
     registeredController(0, 0, bendRangeValue(config_.bendRange));
     if (midi2Expression()) registeredController(0, 7, bendRangeValue(config_.perNoteBendRange));
 }
@@ -86,6 +110,13 @@ void UmpOutput::noteOn(const Note& note, std::uint16_t velocity) {
     s.channel = note.channel.value_or(config_.channel);
     s.number = midi2() ? note.number : note.nearestMidi1Note();
     s.velocity = velocity;
+    if (config_.mpe) {
+        // Struck again in another group: ended in the one it was in.
+        if (const Sounding* old = sounding(note.id); old && old->group != s.group) noteOff(note.id);
+        sounding_[note.id] = s;
+        emitMpe(s.group, [&](auto& z, auto* m) { return z.noteOn(note.id, note.pitch, velocity, m); });
+        return;
+    }
     sounding_[note.id] = s;
 
     if (!midi2()) {
@@ -105,7 +136,8 @@ void UmpOutput::noteOn(const Note& note, std::uint16_t velocity) {
 void UmpOutput::noteOff(int id) {
     const Sounding* s = sounding(id);
     if (!s) return;
-    emit2(s->group, s->channel, st(Status::NoteOff), s->number, 0, 0);
+    if (config_.mpe) emitMpe(s->group, [&](auto& z, auto* m) { return z.noteOff(id, m); });
+    else emit2(s->group, s->channel, st(Status::NoteOff), s->number, 0, 0);
     sounding_.erase(id);
 }
 
@@ -113,6 +145,10 @@ void UmpOutput::glide(int id, double pitch) {
     const auto it = sounding_.find(id);
     if (it == sounding_.end()) return;
     Sounding& s = it->second;
+    if (config_.mpe) {
+        emitMpe(s.group, [&](auto& z, auto* m) { return z.glide(id, pitch, m); });
+        return;
+    }
     if (midi2()) {
         emit2(s.group, s.channel, st(Status::RegisteredPerNoteController), s.number, kPitch7_25Controller,
               encodePitch7_25(pitch));
@@ -128,6 +164,12 @@ void UmpOutput::glide(int id, double pitch) {
 }
 
 void UmpOutput::pitchBend(std::optional<int> id, double value) {
+    if (id && config_.mpe) {
+        const double semitones = std::clamp(value, -1.0, 1.0) * config_.perNoteBendRange;
+        if (const Sounding* s = sounding(*id))
+            emitMpe(s->group, [&](auto& z, auto* m) { return z.bend(*id, semitones, m); });
+        return;
+    }
     if (id && midi2Expression()) {
         if (const Sounding* s = sounding(*id))
             emit2(s->group, s->channel, st(Status::PerNotePitchBend), s->number, 0, bipolar32(value));
@@ -137,6 +179,12 @@ void UmpOutput::pitchBend(std::optional<int> id, double value) {
 }
 
 void UmpOutput::controller(std::optional<int> id, int number, double value) {
+    if (id && config_.mpe) {
+        const auto cc = std::uint8_t(std::clamp(number, 0, 127));
+        if (const Sounding* s = sounding(*id))
+            emitMpe(s->group, [&](auto& z, auto* m) { return z.controller(*id, cc, unipolar7(value), m); });
+        return;
+    }
     if (id && midi2Expression()) {
         if (const Sounding* s = sounding(*id))
             emit2(s->group, s->channel, st(Status::RegisteredPerNoteController), s->number,
@@ -147,6 +195,12 @@ void UmpOutput::controller(std::optional<int> id, int number, double value) {
 }
 
 void UmpOutput::pressure(std::optional<int> id, double value) {
+    if (id && config_.mpe) {
+        // The channel's pressure: MPE has no polyphonic pressure on members.
+        if (const Sounding* s = sounding(*id))
+            emitMpe(s->group, [&](auto& z, auto* m) { return z.pressure(*id, unipolar7(value), m); });
+        return;
+    }
     if (id) {
         // Polyphonic pressure exists in both protocols.
         if (const Sounding* s = sounding(*id))
@@ -158,6 +212,11 @@ void UmpOutput::pressure(std::optional<int> id, double value) {
 }
 
 void UmpOutput::allNotesOff() {
+    if (config_.mpe) {
+        while (!sounding_.empty()) noteOff(sounding_.begin()->first);
+        for (const auto& [group, zone] : zones_) emit2(group, 0, st(Status::ControlChange), 123, 0, 0, false);
+        return;
+    }
     std::set<std::pair<std::uint8_t, std::uint8_t>> channels{{config_.group, config_.channel}};
     for (const auto& [id, s] : sounding_) channels.insert({s.group, s.channel});
     while (!sounding_.empty()) noteOff(sounding_.begin()->first);

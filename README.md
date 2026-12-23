@@ -22,7 +22,7 @@ has the source only.
 - **Exact pitch, not pitch-bend tricks.** Each note carries its pitch as MIDI 2.0 Pitch 7.9, so a
   31-EDO step sounds as a 31-EDO step on any receiver that honours it, with per-note pitch bend,
   per-note controllers and per-note pressure, and Pitch 7.25 glides. MIDI 1.0 receivers get MIDI 1.0
-  automatically.
+  automatically, or MPE, with every note at its exact pitch, if you turn it on.
 - **Keyboards made for EDOs.** A standard piano at 12-EDO, a diamond piano at other EDOs, tiled
   layouts of diamond or hexagonal keys at any EDO (most of them isomorphic), and custom layouts built key by key.
 - **Several layouts in one document.** A `.kedo` document holds layouts, each with its own tuning,
@@ -82,8 +82,8 @@ Some Linux DAWs don't see KeyboardEDO's own MIDI port, so send it to a port they
   echo snd-virmidi | sudo tee /etc/modules-load.d/virmidi.conf
   ```
 
-Both take MIDI 1.0, so KeyboardEDO sends each note as the nearest 12-EDO note. In Bitwig, for
-microtones, play a 12-EDO layout into a note effect that makes them, such as
+Both take MIDI 1.0, so KeyboardEDO sends each note as the nearest 12-EDO note. For microtones, turn
+on **MPE** (Settings, under MIDI) and play a synth with its MPE on. Or, in Bitwig, play a 12-EDO layout into a note effect that makes them, such as
 [EDOSpread12](https://github.com/erickampman/EDOSpread12), in front of the synth. In REAPER that
 doesn't help: the note effect gets MIDI 1.0 too, and its notes play as the nearest semitone.
 (On the Mac, Logic Pro takes MIDI 2.0 and plays every layout exactly, and EDOSpread12's AUv2 keeps

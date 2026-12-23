@@ -146,6 +146,16 @@ if(KEDO_APP)
     target_compile_definitions(keyboardedo PRIVATE KEDO_VERSION="${PROJECT_VERSION}"
         KEDO_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} KEDO_VERSION_MINOR=${PROJECT_VERSION_MINOR}
         KEDO_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+    # The version the app shows (About KeyboardEDO, --version): project(VERSION) with
+    # `git describe` added (uw-core's cmake/UwVersion.cmake), so a dev build differs from a
+    # release built on its tag. KEDO_VERSION stays the plain number (SDL's app metadata, the
+    # UMP endpoint's revision). Only the two files that show it get the define: a commit
+    # rebuilds them, not the app.
+    include("${KEDO_UW_CORE_DIR}/cmake/UwVersion.cmake")
+    uw_version_string(KEDO_VERSION_DISPLAY "${PROJECT_VERSION}")
+    message(STATUS "KeyboardEDO version (shown): ${KEDO_VERSION_DISPLAY}")
+    set_property(SOURCE src/app/main.cpp src/app/KeyboardApp.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS KEDO_VERSION_DISPLAY="${KEDO_VERSION_DISPLAY}")
 
     # The help page: resources/help/help.md, which Help shows in a window of the
     # app's own (uw-core's HelpPanel), and the logo it shows, as
@@ -195,6 +205,9 @@ if(KEDO_APP)
         # A touchscreen's fingers, which SDL's Cocoa backend skips (src/app/MacTouch.h).
         target_sources(keyboardedo PRIVATE src/app/MacTouch.mm)
         set_source_files_properties(src/app/MacTouch.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+        # The app menu's About KeyboardEDO opens the app's own About (src/app/MacAbout.h).
+        target_sources(keyboardedo PRIVATE src/app/MacAbout.mm)
+        set_source_files_properties(src/app/MacAbout.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
         target_link_libraries(keyboardedo PRIVATE "-framework AppKit")
         set(KEDO_MACOS_MINIMUM ${CMAKE_OSX_DEPLOYMENT_TARGET})
         configure_file(cmake/Info.plist.in ${CMAKE_CURRENT_BINARY_DIR}/Info.plist @ONLY)

@@ -242,6 +242,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
     d.output.group = std::uint8_t(std::clamp(group, 0, 15));
     read(j, "perNoteManagement", d.output.perNoteManagement);
     read(j, "midi1Expression", d.output.midi1Expression);
+    read(j, "mpe", d.output.mpe);
     read(j, "bendRange", d.output.bendRange);
     read(j, "perNoteBendRange", d.output.perNoteBendRange);
     read(j, "midiDestinationName", d.destination);
@@ -279,7 +280,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
         "pianoLowest", "pianoHighest", "diamondColumns", "tileShape", "tileColorMode", "locked", "dragBehavior", "horizontalControl",
         "verticalControl", "verticalCCNumber", "isStrikeVelocityEnabled", "strikeVelocityMin", "glide", "glideTime",
         "perNoteExpression", "bendScope", "controllerScope", "pressureScope", "midiChannel", "midiGroup", "perNoteManagement", "bendRange",
-        "perNoteBendRange", "midiDestinationName", "midi1Expression", "customKeys", "customFrom",
+        "perNoteBendRange", "midiDestinationName", "midi1Expression", "mpe", "customKeys", "customFrom",
         "arpIsEnabled", "arpBpm", "arpGate", "arpOctaveSpan", "arpHold", "arpFixedVelocity", "arpPattern",
         "arpDivision", "arpVelocitySource", "arpSwing", "arpSlop", "arpRateSource",
     };
@@ -335,6 +336,7 @@ std::string writeLayoutSetup(const LayoutSetup& d) {
     j["midiGroup"] = d.output.group;
     j["perNoteManagement"] = d.output.perNoteManagement;
     j["midi1Expression"] = d.output.midi1Expression;
+    j["mpe"] = d.output.mpe;
     j["bendRange"] = d.output.bendRange;
     j["perNoteBendRange"] = d.output.perNoteBendRange;
     j["arpIsEnabled"] = d.arp.enabled;

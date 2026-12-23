@@ -103,6 +103,7 @@ void testRoundTrip() {
     d.output.perNoteManagement = false;
     d.output.perNoteBendRange = 48;
     d.output.midi1Expression = false;
+    d.output.mpe = true;
     d.destination = "Synth:In";
     d.locked = true;
     d.arp = {.enabled = true, .pattern = ArpPattern::Random, .division = ArpDivision::EighthTriplet,

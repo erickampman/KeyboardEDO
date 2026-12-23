@@ -60,6 +60,8 @@
 - [ ] Three fingers landing together on a Mac touchscreen: macOS takes them after about 260 ms (cancelled cleanly, but the notes stop). Try `NSView.exclusiveGestureBehavior`, `NSApplicationPresentationDisableScreenCornerInteractions` or a system setting; check four and five fingers
 - [ ] Stream Configuration: answer a Request with a Notification of the current protocol (MIDI 2.0, no JR timestamps), refusing a change (uw-core M8's first item)
 - [ ] Timestamps (CoreMIDI host time, ALSA real-time events)
+- [x] MPE output, an option (decisions.md, "MPE output"; uw-core's `MpeEncoder`) (2026-12-22)
+- [ ] MPE by hand: into an MPE synth in REAPER, in Bitwig, and through StageHand. 2026-12-23, on the Mac: 31-EDO in tune in REAPER with PlainOldSynth. Left: Bitwig, StageHand, another maker's synth, and Linux
 
 ## M10: Later
 - [ ] Network MIDI 2.0 through uw-core M8 (netmidi2): send to a network peer; switch to MIDI 1.0 when a peer asks (end held notes, resend the bend-range setup; non-12 layouts round to the nearest note, and the status line says so)

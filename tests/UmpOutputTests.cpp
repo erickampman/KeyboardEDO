@@ -1,5 +1,8 @@
 // UmpOutput: the MIDI 2.0 messages, and the MIDI 1.0 fallback.
 
+#include <algorithm>
+#include <cmath>
+#include <set>
 #include <vector>
 
 #include "Check.h"
@@ -297,9 +300,75 @@ void testSetup() {
     CHECK(m.size() == 4);   // CC 101, 100, 6, 38
 }
 
+// MPE: MIDI 1.0 whatever the destination's protocol, a channel per note.
+void testMpe() {
+    CHECK(!OutputConfig{}.mpe);   // off unless asked for
+    for (const auto protocol : {uw::MidiProtocol::Midi2, uw::MidiProtocol::Midi1}) {
+        OutputConfig c = config(protocol, true);
+        c.mpe = true;
+        c.perNoteBendRange = 12;
+        UmpOutput out(c);
+        out.setup();
+        CHECK(out.take().size() == ump::MpeEncoder::kMaxSetup);
+
+        auto bend = [](const uw::MidiMessage& m) {   // in semitones
+            CHECK(ump::status(m) == ump::Status::PitchBend);
+            return (int((m.words[0] & 0x7F) << 7 | ump::noteNumber(m)) - 8192) / 8192.0 * 48;
+        };
+        // Two 17-EDO steps: a channel each, neither the config's nor the master.
+        std::set<int> channels;
+        for (const int step : {18, 19}) {
+            out.noteOn(T.note(step), 0xFFFF);
+            const auto m = out.take();
+            CHECK(m.size() == 2 && ump::isNoteOn(m[1]) && ump::group(m[1]) == 2);
+            for (const auto& msg : m) CHECK(ump::messageType(msg) == ump::MessageType::Midi1ChannelVoice);
+            CHECK(std::abs(ump::noteNumber(m[1]) + bend(m[0]) - T.semitones(step)) < 0.003);
+            channels.insert(ump::channel(m[1]));
+        }
+        CHECK(channels.size() == 2 && !channels.count(0));
+
+        // A glide is a bend, not a new note; per-note expression is the note's channel's.
+        out.glide(18, T.semitones(25));
+        out.pitchBend(18, 0.5);
+        out.controller(18, 74, 1.0);
+        out.pressure(18, 1.0);
+        auto m = out.take();
+        CHECK(m.size() == 4);
+        CHECK(std::abs(bend(m[1]) - bend(m[0]) - 6) < 0.006);
+        CHECK(ump::status(m[2]) == ump::Status::ControlChange && ump::status(m[3]) == ump::Status::ChannelPressure);
+        for (const auto& msg : m) CHECK(ump::channel(msg) == ump::channel(m[0]) && ump::channel(msg) != 0);
+
+        // Channel-wide expression: the master channel, MIDI 1.0.
+        out.pitchBend(std::nullopt, 0.5);
+        out.controller(std::nullopt, 1, 0.5);
+        m = out.take();
+        CHECK(m.size() == 2);
+        for (const auto& msg : m)
+            CHECK(ump::channel(msg) == 0 && ump::messageType(msg) == ump::MessageType::Midi1ChannelVoice);
+
+        // A note with a group of its own gets a zone there, set up first.
+        Note other = T.note(20);
+        other.group = 7;
+        other.channel = 3;
+        out.noteOn(other, 0xFFFF);
+        m = out.take();
+        CHECK(m.size() == ump::MpeEncoder::kMaxSetup + 2);
+        for (const auto& msg : m) CHECK(ump::group(msg) == 7);
+
+        out.allNotesOff();   // three note-offs, CC 123 on each zone's master
+        m = out.take();
+        CHECK(m.size() == 5);
+        CHECK(std::count_if(m.begin(), m.end(), [](const auto& x) { return ump::isNoteOff(x); }) == 3);
+        CHECK(ump::channel(m[4]) == 0 && ump::noteNumber(m[4]) == 123);
+        out.noteOff(18);
+        CHECK(out.take().empty());
+    }
+}
+
 } // namespace
 
 int main() {
+    testMpe();
     testNoteOnMidi2();
     testNoteOnTwelve();
     testVelocityFloor();

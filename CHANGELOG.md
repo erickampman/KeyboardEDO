@@ -5,6 +5,19 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+### Added
+
+- **MPE** (Settings, under MIDI; off at first): plays every layout at its exact pitch on synths and in
+  hosts that take only MIDI 1.0. Each note has a channel of its own, bent to pitch, up to 15 at once,
+  with glides and per-note expression. The synth's MPE needs to be on too, with a bend range of 48.
+- **About KeyboardEDO**, from the name in the toolbar (and the Mac's KeyboardEDO menu): the version,
+  with links to the source, the downloads and Ko-fi. `keyboardedo --version` prints it. A build off a
+  release's tag adds its commit.
+
+### Changed
+
+- Settings: the **MIDI** section is now directly below Tuning.
+
 ## [0.9.3] - 2026-12-19
 
 ### Added

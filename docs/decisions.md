@@ -337,7 +337,7 @@ note-on at the nearest note.
 The rest of KeyEDO's controller roadmap (endpoint and function blocks,
 Product Instance ID, stream configuration, timestamps, Property Exchange,
 Flex Data tempo) needs the transport, so it's in the roadmap. Its MPE fallback
-(controller roadmap 13) is rejected: see "No MPE".
+(controller roadmap 13) was rejected, then built: see "MPE output".
 
 ## The window (decided 2026-10-09, roadmap milestone 6)
 
@@ -453,7 +453,38 @@ date with what `UmpOutput` sends, so they are the receivers to test against:
 - Polyphonic pressure and per-note controller 74: PlainOldSynth routes them as modulation sources and
   StruckSynth to its Expression panel; IFSynth doesn't use them yet.
 
-## No MPE (decided 2026-10-11)
+## MPE output (decided 2026-12-22)
+
+KeyboardEDO can send MPE: the **MPE** switch under MIDI (`OutputConfig::mpe`,
+`mpe` in the file, per layout), off by default. This reverses "No MPE" (below)
+for KeyboardEDO, on a user's request: many synths and hosts take only MIDI
+1.0, and there no EDO layout but 12 played in tune: rounded to 12-EDO through
+"Send to", and from the published source at the wrong notes altogether (below).
+
+- **MIDI 2.0 stays the main path.** MPE is never chosen automatically, and
+  MIDI 1.0 receivers still get the plain fallback without it.
+- **A DAW that takes MIDI 1.0 from the published source needs it** at any EDO
+  but 12: the system's conversion keeps the note number, which counts steps
+  from the origin, and drops Pitch 7.9 ("Sending MIDI", above). At
+  31-EDO from C0, middle C arrives as note 124. Found in REAPER by the author
+  (2026-12-23), and measured over CoreMIDI: with MPE on, the same keys arrive
+  within 0.3 cents. The help said "the nearest 12-EDO note" for both; now it
+  tells them apart.
+- **The encoder is uw-core's `MpeEncoder`**, so EDOSpread12 (its "Later" list)
+  can use it: a lower zone, master channel 1, members 2-16; the nearest key
+  and a bend at +/-48 semitones (0.6-cent steps), sent before the note on.
+- **All MT 0x2, whatever the destination's protocol**, so it works through
+  StageHand (MIDI 2.0) to an MPE synth.
+- **A 16th note ends the oldest** rather than sharing a channel, which would
+  put both notes out of tune.
+- **Glides are bends**; one that goes past 48 semitones from its key is struck
+  again there. Per-note bend, controllers and pressure go on the note's
+  channel, channel-wide ones on the master, so all three scopes apply.
+- **A note's own channel is ignored** (custom layouts), its group isn't: each
+  group in use is a zone.
+- MIDI Tuning Standard SysEx is still rejected.
+
+## No MPE (decided 2026-10-11; reversed for KeyboardEDO 2026-12-22, above)
 
 KeyboardEDO doesn't send MPE, in any mode. It mainly drives the author's own
 MIDI 2.0 stack (PlainOldSynth and the other synths, StageHand, Umpire), and
@@ -465,7 +496,8 @@ and nothing originates it.
 
 - **The MIDI 1.0 fallback stays minimal**, as described under "MIDI 2.0 use":
   notes at the nearest 12-EDO note, expression on the channel. A MIDI-1.0-only
-  synth therefore plays EDO layouts rounded to 12-EDO. That's accepted.
+  synth therefore plays EDO layouts rounded to 12-EDO (by "Send to"; not from
+  the published source). That's accepted.
 - **Rejected: the MPE fallback** (KeyEDO's controller roadmap 13): rotating
   notes across channels with a bend each, so microtonal playing works on
   MIDI 1.0 synths. It's the scheme MIDI 2.0's Pitch 7.9 and per-note pitch bend

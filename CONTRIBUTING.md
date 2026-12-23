@@ -37,8 +37,8 @@ client by its process id in `aconnect -l`, not by name.
 
 ## MIDI
 
-KeyboardEDO sends MIDI 2.0 first, with a minimal MIDI 1.0 fallback, and never sends MPE
-(docs/decisions.md, "No MPE").
+KeyboardEDO sends MIDI 2.0 first, with a minimal MIDI 1.0 fallback, and MPE only when its
+switch is on (docs/decisions.md, "MPE output").
 
 ## uw-core
 

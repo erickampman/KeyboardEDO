@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 
 #include "KeyboardApp.h"
+#include "MacAbout.h"
 #include "MacTouch.h"
 #include "Widgets.h"
 #include "kedo/Document.h"
@@ -35,6 +36,7 @@ void usage() {
                  "usage: keyboardedo [DOCUMENT] [--edo N] [--origin NOTE] [--octave N]\n"
                  "                   [--layout piano|tiled] [--destination NAME] [--publish]\n"
                  "                   [--snapshot FILE.png [--wait SECONDS] [STEP...]]\n"
+                 "       keyboardedo --version   (or -V: print the version and quit)\n"
                  "  DOCUMENT     a .kedo document, or a KeyEDO .json (imported); the options\n"
                  "               change its showing layout (--destination, the document's)\n"
                  "  --snapshot   draw a few frames, save the window as PNG, and quit\n"
@@ -191,6 +193,10 @@ int main(int argc, char** argv) {
     std::vector<Step> steps;   // --click, --tap, --double, --drag, --key: in order
     double wait = 0;   // seconds before the steps and snapshot
     // The document first, so the options can override it.
+    if (argc == 2 && (!std::strcmp(argv[1], "--version") || !std::strcmp(argv[1], "-V"))) {
+        std::printf("KeyboardEDO %s\n", KEDO_VERSION_DISPLAY);
+        return 0;
+    }
     int first = 1;
     if (argc > 1 && argv[1][0] != '-') {
         std::string error;
@@ -337,6 +343,7 @@ int main(int argc, char** argv) {
 
     start.ownPreferences = !snapshot.empty();
     auto app = std::make_unique<kedo::app::KeyboardApp>(window, monoFont, brandFont, uiFont, start);
+    kedo::app::mac::onAbout([&app] { app->openAbout(); });   // the app menu's About (MacAbout.h)
 
     // Draw only when something happens: a few frames after each event (ImGui
     // settles hover and focus over two), and every frame while a key is held.

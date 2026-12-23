@@ -41,6 +41,7 @@ The line under the toolbar sums up what's playing: the EDO, the origin note, the
 ## The Window {#window}
 **The toolbar, left to right:**
 - **Unlikelyware logo**: opens unlikelyware.com.
+- **KeyboardEDO**, the name: **About KeyboardEDO**, the version (a build off a release's tag adds its commit, as in 0.9.3+4-gabc1234) and links to the source, the downloads and Ko-fi. On the Mac it's also in the KeyboardEDO menu; `keyboardedo --version` prints it.
 - **Performance bar**: shows or hides the bar on the left (wheels, knobs, arpeggiator, scale).
 - **New**, **Open** and **Save**: documents (Cmd-N, Cmd-O, Cmd-S; Shift-Cmd-S saves as).
 - **Layout menu**: the document's layouts. Switching releases any notes held.
@@ -55,7 +56,7 @@ The line under the toolbar sums up what's playing: the EDO, the origin note, the
 - **Help**: this page, in a window of its own (F1, or Cmd-?).
 - **Settings**: the settings panel on the right.
 
-**The settings panel** has sections that fold by their titles: **Layouts**, **Tuning**, **Layout**, **Keys** (custom layouts), **View**, **Playing**, **MIDI** and **File**. In Play mode it shows only Layouts, View and File.
+**The settings panel** has sections that fold by their titles: **Layouts**, **Tuning**, **MIDI**, **Layout**, **Keys** (custom layouts), **View**, **Playing** and **File**. In Play mode it shows only Layouts, View and File.
 
 **Moving around the keyboard:** the scroll wheel scrolls (sideways, when the whole keyboard fits top to bottom), Shift-wheel scrolls sideways, two fingers on a trackpad scroll the way a swipe starts, and Cmd- or Ctrl-wheel or a pinch zooms. Cmd-= and Cmd-- zoom too, and Cmd-0 goes back to 100%. Under **View** in Settings, **Reset View** puts it back, and **−** and **+** zoom. While the keyboard is locked, none of these move it.
 :::
@@ -63,7 +64,7 @@ The line under the toolbar sums up what's playing: the EDO, the origin note, the
 ::: {.callout .callout-note .card}
 ## Edit and Play {#modes}
 KeyboardEDO has two modes, switched with the button beside the layout menu. It reads **Edit** in Play mode and **Editing** in Edit mode, and KeyboardEDO remembers which you were in.
-- **Edit** shows everything: Tuning, Layout, Playing and MIDI settings, managing the document's layouts, and the layout editor for custom layouts. A knob's name in the performance bar becomes a button that chooses what it sends. Use it to set up a document's layouts.
+- **Edit** shows everything: Tuning, MIDI, Layout and Playing settings, managing the document's layouts, and the layout editor for custom layouts. A knob's name in the performance bar becomes a button that chooses what it sends. Use it to set up a document's layouts.
 - **Play** hides the setup, leaving the layouts to choose from, the view, the file buttons, and the performance bar (the arpeggiator and scale included). Use it when performing, so nothing gets changed by accident.
 
 In both modes you choose which layout is showing from the toolbar's layout menu, or the list under **Layouts** in Settings.
@@ -181,7 +182,7 @@ Each has a **scope**:
 - **Bend scope** and **Controller scope**: **Per note** bends or changes only the finger's own note (MIDI 2.0 per-note pitch bend and per-note controllers); **Channel** uses ordinary channel messages, driven by the first finger down.
 - **Pressure scope**: **Poly** is each finger's own note (polyphonic key pressure); **Channel** is channel pressure from the first finger.
 
-When **Expression as MIDI 1.0** is on (under MIDI), pitch bend and controllers are channel-wide, as MIDI 1.0 has no per-note form for them, and their scopes are set to Channel. Poly pressure is MIDI 1.0 too, so its scope still applies.
+When **Expression as MIDI 1.0** is on (under MIDI), pitch bend and controllers are channel-wide, as MIDI 1.0 has no per-note form for them, and their scopes are set to Channel. Poly pressure is MIDI 1.0 too, so its scope still applies. With **MPE** on, every scope applies: each note has a channel of its own.
 :::
 
 ::: {.callout .callout-note .card}
@@ -248,6 +249,7 @@ Under **MIDI** in Settings (Edit mode):
 - **Group** and **Channel** (1 to 16): where this layout's notes are sent. A custom layout's keys can have their own.
 - **Bend range**: the channel pitch-bend range in semitones (0 to 96, 2 to start with), sent to the receiver when notes start going to it.
 - **Per-note bend**: the range of per-note pitch bend (MIDI 2.0), likewise.
+- **MPE**: sends MPE, for microtones on synths and in hosts that take only MIDI 1.0 (see below). Off to start with. While it's on, Channel, Expression as MIDI 1.0 and Per-Note Management don't apply.
 - **Expression as MIDI 1.0**: sends pitch bend, controllers and pressure as MIDI 1.0 messages, even to a MIDI 2.0 receiver; notes stay MIDI 2.0, with exact pitch. Logic Pro and some other DAWs mishandle MIDI 2.0 bend and controllers, so this is on by default. Turn it off for receivers that handle MIDI 2.0 fully, such as StageHand and Umpire, to get 32-bit and per-note expression.
 - **Per-Note Management**: resets a note's per-note bend and controllers when it's struck again (MIDI 2.0). On by default.
 :::
@@ -258,11 +260,20 @@ Under **MIDI** in Settings (Edit mode):
 ::: disclosure-content
 KeyboardEDO sends each note's exact pitch with MIDI 2.0's **Pitch 7.9** note attribute, so a receiver that honours it plays every EDO step exactly, with nothing else to set up.
 
-**MIDI 1.0 has no way to give one note its own exact pitch.** Sent to a MIDI 1.0 receiver, notes go to the nearest 12-EDO note, a glide strikes each key instead, and per-note expression becomes channel-wide. For microtonal playing, use a MIDI 2.0 receiver, such as StageHand.
+**MIDI 1.0 has no way to give one note its own exact pitch.** For microtonal playing, use a MIDI 2.0 receiver, such as StageHand, or turn on **MPE**. Without either, what you hear depends on how the notes get there:
+
+- **Send to** a MIDI 1.0 destination: notes go to the nearest 12-EDO note, a glide strikes each key instead, and per-note expression becomes channel-wide.
+- **Publish**, to an app that takes MIDI 1.0 (REAPER, Bitwig): at EDOs other than 12 the notes are wrong, often octaves too high. The published port is MIDI 2.0, where a key's note number only counts steps from the origin and the pitch is sent beside it; the system passes on the number and drops the pitch. Turn on MPE.
 
 **In a DAW**, notes arrive as MIDI 1.0 (REAPER and Bitwig both take MIDI 1.0 from KeyboardEDO). In Bitwig, a note effect such as EDOSpread12, in front of the synth, can make the microtones again from a 12-EDO layout. In REAPER it can't: the note effect gets MIDI 1.0 too, and its notes play as the nearest semitone. Logic Pro takes MIDI 2.0, so every layout plays exactly there, and EDOSpread12's AUv2 in a MIDI FX slot keeps its microtones too.
 
-KeyboardEDO doesn't send **MPE**. MPE is a MIDI 1.0 workaround for per-note expression, and MIDI 2.0 does the same job directly. Synths that accept MPE, such as Unlikelyware's, also accept MIDI 2.0's per-note messages.
+**MPE** (under MIDI in Settings, Edit mode) is the way round that, for a synth that supports MPE. Each note goes out on a channel of its own, 2 to 16, bent to its exact pitch (within 0.3 cents), and glides and per-note expression work too. The badge reads **MPE**. To use it:
+
+- Turn on MPE in the synth as well, as a **lower zone** with a per-note (member) bend range of **48 semitones**, the usual setting. KeyboardEDO sends both when notes start going to the synth, but some synths, Unlikelyware's among them, need their MPE switch turned on by hand.
+- Let every channel through: in a DAW, set the track's input to all channels; in StageHand, leave the row's channels at all.
+- Up to 15 notes sound at once. A 16th ends the oldest.
+
+Where the receiver takes MIDI 2.0, leave MPE off: MIDI 2.0 does the same directly, with finer pitch and no limit of 15 notes. Unlikelyware's synths take both.
 :::
 
 </details>
@@ -298,12 +309,14 @@ KeyboardEDO doesn't send **MPE**. MPE is a MIDI 1.0 workaround for per-note expr
 
 ::: {.callout .callout-note .card}
 ## Troubleshooting {#troubleshooting}
-- **No sound.** Check the badge: **not sending** means no destination is chosen and Publish is off (the antenna button). If you publish, make sure the receiving app has KeyboardEDO selected as an input.
+- **Notes are far too high in a DAW.** The DAW takes MIDI 1.0 from the published port, and the layout isn't 12-EDO. Turn on **MPE** under MIDI, so the badge reads **MPE**, and in the synth; see the MIDI 2.0 note under [MIDI Output](#midi).
+- **With MPE on, notes are out of tune.** The synth's MPE is off, or its per-note bend range isn't 48 semitones.
+- **No sound.** Check the badge: **not sending** means no destination is chosen and Publish is off (the antenna button). If you publish, make sure the receiving app has KeyboardEDO selected as an input. If the line under the toolbar says the arpeggiator is **stopped**, press Space, or turn the arpeggiator off.
 - **The destination shows "(not found)".** Its device is unplugged or its app isn't running. KeyboardEDO opens it as soon as it appears.
 - **An app doesn't see "KeyboardEDO".** An app that was already running when KeyboardEDO started publishing may need to rescan its MIDI devices. In REAPER: Preferences > MIDI Inputs > Reset all MIDI devices.
 - **The badge reads "no MIDI output".** The system's MIDI couldn't be reached (on Linux: no `/dev/snd/seq`, or a kernel or alsa-lib without MIDI 2.0 support). The monitor still shows what would be sent.
 - **Pitch bend or controllers misbehave in a DAW.** Turn on **Expression as MIDI 1.0** under MIDI.
 - **Notes stuck on.** Press **Panic**, or Escape.
-- **Microtones play as 12-EDO notes.** The receiver is getting MIDI 1.0; see the MIDI 2.0 note under [MIDI Output](#midi).
+- **Microtones play as 12-EDO notes.** The receiver is getting MIDI 1.0. If the synth supports MPE, turn on **MPE** under MIDI; see the MIDI 2.0 note under [MIDI Output](#midi).
 - **Keys are grey and don't sound.** They're outside the tuning's range: at EDOs other than 12, keys play from the origin up to C8 ([Tuning](#tuning)).
 :::
