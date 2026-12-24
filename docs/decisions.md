@@ -475,7 +475,24 @@ for KeyboardEDO, on a user's request: many synths and hosts take only MIDI
   without their bends. Its Roli Seaboard GRAND script fits what KeyboardEDO
   sends (master channel 1, +/-48 semitones), and a track then plays 31-EDO in
   tune. A Bitwig controller script of KeyboardEDO's own would save the user
-  that; not written.
+  that; not written. On Linux (2026-12-23) the same entry works with
+  VirMIDI's Virtual Raw MIDI/1 as its input and None as its output.
+- **The setup goes out again** on a note struck while nothing sounds in its
+  zone, at most once a second (`UmpOutput::kSetupRepeat`). Bitwig on Linux
+  (6.1.4, 2026-12-23) loses it: after the track's synth changes, or the
+  synth's MPE switch does, notes play as the nearest keys unbent until the
+  setup arrives again. Found by the author with PlainOldSynth and
+  StruckGaussian; playing only the setup into VirMIDI put it right, twice.
+  The synths default to +/-48 on member channels anyway, so it's likely
+  Bitwig's. The Mac doesn't show it: there, switching synths keeps MPE
+  working, and the synths' MPE switch makes no difference in Bitwig, as it
+  sends them CLAP note expressions. On Linux the switch mattered, so Bitwig
+  there seems to send the synth MIDI instead, or to lose the zone with VirMIDI
+  between. A silent
+  zone is the safe moment, as the setup's MPE Configuration Message resets a
+  receiver's zone; held notes keep the old setup until they're released. Once
+  a second, because an arpeggio's steps would otherwise each carry the 52
+  messages, more than a DIN cable carries at speed.
 - **The encoder is uw-core's `MpeEncoder`**, so EDOSpread12 (its "Later" list)
   can use it: a lower zone, master channel 1, members 2-16; the nearest key
   and a bend at +/-48 semitones (0.6-cent steps), sent before the note on.

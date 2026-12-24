@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <map>
 #include <vector>
 
@@ -55,12 +56,22 @@ struct OutputConfig {
 
 class UmpOutput final : public NoteSink {
 public:
-    explicit UmpOutput(const OutputConfig& config);
+    // Seconds, from any start; the steady clock unless a test gives its own.
+    using Clock = std::function<double()>;
+
+    explicit UmpOutput(const OutputConfig& config, Clock clock = {});
+
+    // MPE: a zone's setup goes out again on a note struck while nothing
+    // sounds in the zone, at most this often. Bitwig on Linux loses it when
+    // the track's synth changes, or its MPE switch does. decisions.md, "MPE
+    // output".
+    static constexpr double kSetupRepeat = 1.0;   // seconds
 
     // End what's sounding first (allNotesOff()).
     void setConfig(const OutputConfig& config) {
         config_ = config;
         zones_.clear();
+        setupAt_.clear();
     }
     const OutputConfig& config() const { return config_; }
 
@@ -110,7 +121,10 @@ private:
     // MPE: a zone per group in use (a note can name its own), set up when it's
     // first played. `call` writes one MpeEncoder call's messages.
     uw::ump::MpeEncoder& zone(std::uint8_t group);
-    void setupZone(uw::ump::MpeEncoder& zone);
+    void setupZone(std::uint8_t group, uw::ump::MpeEncoder& zone);
+    // Before a note in `group`: its setup again if the zone is silent and
+    // the last one is kSetupRepeat old.
+    void repeatSetup(std::uint8_t group);
     template <typename F> void emitMpe(std::uint8_t group, F call) {
         uw::ump::MpeEncoder& z = zone(group);   // may write its setup
         uw::MidiMessage m[uw::ump::MpeEncoder::kMaxOut];
@@ -121,6 +135,8 @@ private:
     OutputConfig config_;
     std::map<int, Sounding> sounding_;   // by Note::id
     std::map<std::uint8_t, uw::ump::MpeEncoder> zones_;   // MPE's, by group
+    std::map<std::uint8_t, double> setupAt_;               // when each zone's setup went out
+    Clock clock_;
     std::vector<uw::MidiMessage> out_;
 };
 

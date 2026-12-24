@@ -1,6 +1,7 @@
 #include "kedo/UmpOutput.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <set>
 #include <utility>
@@ -44,7 +45,12 @@ std::uint8_t unipolar7(double v) { return std::uint8_t(uw::ump::scaleDown(unipol
 
 } // namespace
 
-UmpOutput::UmpOutput(const OutputConfig& config) : config_(config) {}
+UmpOutput::UmpOutput(const OutputConfig& config, Clock clock) : config_(config), clock_(std::move(clock)) {
+    if (!clock_)
+        clock_ = [] {
+            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        };
+}
 
 void UmpOutput::emit2(std::uint8_t group, std::uint8_t channel, std::uint8_t status, std::uint8_t index1,
                       std::uint8_t index2, std::uint32_t data, bool asMidi2) {
@@ -83,20 +89,34 @@ void UmpOutput::registeredController(std::uint8_t bank, std::uint8_t index, std:
 
 uw::ump::MpeEncoder& UmpOutput::zone(std::uint8_t group) {
     const auto [it, added] = zones_.try_emplace(group, group);
-    if (added) setupZone(it->second);
+    if (added) setupZone(group, it->second);
     return it->second;
 }
 
-void UmpOutput::setupZone(uw::ump::MpeEncoder& zone) {
+void UmpOutput::setupZone(std::uint8_t group, uw::ump::MpeEncoder& zone) {
     uw::MidiMessage m[uw::ump::MpeEncoder::kMaxSetup];
     const std::size_t n = zone.setup(config_.bendRange, m);
     out_.insert(out_.end(), m, m + n);
+    setupAt_[group] = clock_();
+}
+
+// The setup is sent once, but a receiver can lose it: Bitwig on Linux plays
+// the nearest keys unbent after the track's synth, or its MPE switch,
+// changes. A note struck into a silent zone is a safe moment to send it
+// again (it ends nothing), and once a second keeps an arpeggio's steps from
+// each carrying 52 messages.
+void UmpOutput::repeatSetup(std::uint8_t group) {
+    const auto it = zones_.find(group);
+    if (it == zones_.end()) return;   // zone() sets up a new one
+    for (const auto& [id, s] : sounding_)
+        if (s.group == group) return;
+    if (clock_() - setupAt_[group] >= kSetupRepeat) setupZone(group, it->second);
 }
 
 void UmpOutput::setup() {
     if (config_.mpe) {
         zones_.try_emplace(config_.group, config_.group);
-        for (auto& [group, zone] : zones_) setupZone(zone);
+        for (auto& [group, zone] : zones_) setupZone(group, zone);
         return;
     }
     registeredController(0, 0, bendRangeValue(config_.bendRange));
@@ -113,6 +133,7 @@ void UmpOutput::noteOn(const Note& note, std::uint16_t velocity) {
     if (config_.mpe) {
         // Struck again in another group: ended in the one it was in.
         if (const Sounding* old = sounding(note.id); old && old->group != s.group) noteOff(note.id);
+        repeatSetup(s.group);
         sounding_[note.id] = s;
         emitMpe(s.group, [&](auto& z, auto* m) { return z.noteOn(note.id, note.pitch, velocity, m); });
         return;

@@ -365,10 +365,50 @@ void testMpe() {
     }
 }
 
+// MPE: the setup again on a note struck into a silent zone, at most once per
+// kSetupRepeat, for receivers that lose it (Bitwig on Linux, when the synth
+// changes).
+void testMpeSetupRepeat() {
+    double now = 100;
+    OutputConfig c = config(uw::MidiProtocol::Midi1);
+    c.mpe = true;
+    UmpOutput out(c, [&] { return now; });
+    const auto setup = ump::MpeEncoder::kMaxSetup;
+    out.setup();
+    CHECK(out.take().size() == setup);
+
+    out.noteOn(T.note(18), 0xFFFF);   // just set up: no repeat
+    CHECK(out.take().size() == 2);
+    out.noteOff(18);
+    out.take();
+
+    now += UmpOutput::kSetupRepeat;   // silent and a second on: setup, then the note
+    out.noteOn(T.note(19), 0xFFFF);
+    auto m = out.take();
+    CHECK(m.size() == setup + 2 && ump::isNoteOn(m.back()));
+
+    now += 5;   // a note while another sounds: no repeat, it could reset that one
+    out.noteOn(T.note(20), 0xFFFF);
+    CHECK(out.take().size() == 2);
+    out.noteOff(19);
+    out.noteOff(20);
+    out.take();
+
+    now += UmpOutput::kSetupRepeat / 2;   // silent, 5.5 s after the last setup: repeated
+    out.noteOn(T.note(21), 0xFFFF);
+    CHECK(out.take().size() == setup + 2);
+    out.noteOff(21);
+    out.take();
+    now += UmpOutput::kSetupRepeat / 2;   // silent, half a second after that one: no repeat
+    out.noteOn(T.note(22), 0xFFFF);
+    CHECK(out.take().size() == 2);
+}
+
 } // namespace
 
 int main() {
     testMpe();
+    testMpeSetupRepeat();
     testNoteOnMidi2();
     testNoteOnTwelve();
     testVelocityFloor();
