@@ -5,6 +5,8 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-24
+
 ### Added
 
 - **MPE** (Settings, under MIDI; off at first): plays every layout at its exact pitch on synths and in
