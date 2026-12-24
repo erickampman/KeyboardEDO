@@ -884,10 +884,10 @@ passes on the number and drops the pitch. Turn on MPE.</li>
 <p><strong>In a DAW</strong>, notes arrive as MIDI 1.0 (REAPER and
 Bitwig both take MIDI 1.0 from KeyboardEDO). In Bitwig, a note effect
 such as EDOSpread12, in front of the synth, can make the microtones
-again from a 12-EDO layout. In REAPER it can't: the note effect gets
-MIDI 1.0 too, and its notes play as the nearest semitone. Logic Pro
-takes MIDI 2.0, so every layout plays exactly there, and EDOSpread12's
-AUv2 in a MIDI FX slot keeps its microtones too.</p>
+again from a 12-EDO layout. In REAPER that needs EDOSpread12's own
+<strong>MPE output</strong> on (from 0.9.4), and MPE in the synth. Logic
+Pro takes MIDI 2.0, so every layout plays exactly there, and
+EDOSpread12's AUv2 in a MIDI FX slot keeps its microtones too.</p>
 <p><strong>MPE</strong> (under MIDI in Settings, Edit mode) is the way
 round that, for a synth that supports MPE. Each note goes out on a
 channel of its own, 2 to 16, bent to its exact pitch (within 0.3 cents),

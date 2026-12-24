@@ -88,8 +88,8 @@ port added as an MPE controller, as the help says under MIDI Output. On Linux, i
 Controllers, add **Roli > Seaboard GRAND** with **Virtual Raw MIDI/1** as its input and **None** as
 its output, and set the track's input to **Seaboard GRAND**. Or,
 in Bitwig, play a 12-EDO layout into a note effect that makes them, such as
-[EDOSpread12](https://github.com/erickampman/EDOSpread12), in front of the synth. In REAPER that
-doesn't help: the note effect gets MIDI 1.0 too, and its notes play as the nearest semitone.
+[EDOSpread12](https://github.com/erickampman/EDOSpread12), in front of the synth. In REAPER
+that needs EDOSpread12's own **MPE output** on (from 0.9.4), and the synth's MPE.
 (On the Mac, Logic Pro takes MIDI 2.0 and plays every layout exactly, and EDOSpread12's AUv2 keeps
 its microtones there too.)
 [StageHand](https://github.com/erickampman/StageHand) takes MIDI 2.0 and plays every layout exactly.

@@ -265,7 +265,7 @@ KeyboardEDO sends each note's exact pitch with MIDI 2.0's **Pitch 7.9** note att
 - **Send to** a MIDI 1.0 destination: notes go to the nearest 12-EDO note, a glide strikes each key instead, and per-note expression becomes channel-wide.
 - **Publish**, to an app that takes MIDI 1.0 (REAPER, Bitwig): at EDOs other than 12 the notes are wrong, often octaves too high. The published port is MIDI 2.0, where a key's note number only counts steps from the origin and the pitch is sent beside it; the system passes on the number and drops the pitch. Turn on MPE.
 
-**In a DAW**, notes arrive as MIDI 1.0 (REAPER and Bitwig both take MIDI 1.0 from KeyboardEDO). In Bitwig, a note effect such as EDOSpread12, in front of the synth, can make the microtones again from a 12-EDO layout. In REAPER it can't: the note effect gets MIDI 1.0 too, and its notes play as the nearest semitone. Logic Pro takes MIDI 2.0, so every layout plays exactly there, and EDOSpread12's AUv2 in a MIDI FX slot keeps its microtones too.
+**In a DAW**, notes arrive as MIDI 1.0 (REAPER and Bitwig both take MIDI 1.0 from KeyboardEDO). In Bitwig, a note effect such as EDOSpread12, in front of the synth, can make the microtones again from a 12-EDO layout. In REAPER that needs EDOSpread12's own **MPE output** on (from 0.9.4), and MPE in the synth. Logic Pro takes MIDI 2.0, so every layout plays exactly there, and EDOSpread12's AUv2 in a MIDI FX slot keeps its microtones too.
 
 **MPE** (under MIDI in Settings, Edit mode) is the way round that, for a synth that supports MPE. Each note goes out on a channel of its own, 2 to 16, bent to its exact pitch (within 0.3 cents), and glides and per-note expression work too. The badge reads **MPE**. To use it:
 
