@@ -5,6 +5,17 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+### Fixed
+
+- **Notes stuck on, and keys that didn't sound,** when playing with several fingers and Glide on. A
+  key whose note had been dragged to another key made no sound under a second finger, and kept the
+  dragged note on after the first finger lifted. It now plays, and each finger's note ends with it.
+- With Glide, a note latched after a drag is let go by the key it shows on, not the one it was
+  struck on.
+- **Notes stuck on when a finger was held still on a Mac touchscreen.** macOS took it for a
+  press-and-hold and stopped sending touches, lifts included, until the window lost focus.
+- On a Mac touchscreen, fingers are tracked the way macOS asks, so that a finger's lift isn't missed.
+
 ## [0.9.5] - 2026-12-24
 
 No changes; released with the other products at 0.9.5.

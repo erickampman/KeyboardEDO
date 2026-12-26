@@ -43,6 +43,34 @@ void Performer::release(int id, bool letGo) {
     }
 }
 
+// A glide keeps the note's id (and MIDI 2.0 note number), so the key it was
+// struck on can't play while it sounds elsewhere: pressed by another finger, it
+// would only join the glided note, silently, and keep it on after its own finger
+// lifted. So the glided note moves to the id of the key it's on.
+void Performer::vacate(int id) {
+    std::uint16_t velocity = config_.velocity;
+    if (const auto v = velocities_.find(id); v != velocities_.end()) velocity = v->second;
+
+    for (auto& [pointer, t] : touches_) {
+        if (!t.note || t.note->id != id || t.shows.id == id) continue;
+        const Note to = t.shows;
+        t.note = to;
+        release(id, true);
+        vacate(to.id);   // that key's own note may have glided away too
+        acquire(to, velocity);
+        return;   // a glided note has one hold
+    }
+    if (const auto it = latched_.find(id); it != latched_.end() && it->second.id != id) {
+        const Note to = it->second;
+        latched_.erase(it);
+        latched_[to.id] = to;
+        std::replace(latchOrder_.begin(), latchOrder_.end(), id, to.id);
+        release(id, true);
+        vacate(to.id);
+        acquire(to, velocity);
+    }
+}
+
 std::uint16_t Performer::velocityFor(const Key& key, Point p) const {
     if (!config_.strikeVelocity) return config_.velocity;
     // KeyEDO: the top 12% of a key is full velocity; below it, velocity falls
@@ -56,17 +84,21 @@ std::uint16_t Performer::velocityFor(const Key& key, Point p) const {
 }
 
 void Performer::strike(Touch& t, const Note& note, std::uint16_t velocity) {
-    if (const auto it = latched_.find(note.id); it != latched_.end()) {
-        // Striking a latched note releases it; the pointer then plays nothing.
-        latched_.erase(it);
-        std::erase(latchOrder_, note.id);
-        release(note.id, true);
+    for (const auto& [id, shows] : latched_) {
+        if (shows.id != note.id) continue;
+        // Striking a latched note, on the key it sounds, releases it; the
+        // pointer then plays nothing.
+        const int held = id;
+        latched_.erase(held);
+        std::erase(latchOrder_, held);
+        release(held, true);
         t.note.reset();
         return;
     }
+    vacate(note.id);
     acquire(note, velocity);
     t.note = note;
-    t.shows = note.id;
+    t.shows = note;
 }
 
 void Performer::press(Touch& t, const Key& key, Point p) {
@@ -77,7 +109,7 @@ void Performer::press(Touch& t, const Key& key, Point p) {
 void Performer::finish(Touch& t, bool latch) {
     if (!t.note) return;
     const int id = t.note->id;
-    if (latch && !latched_.count(id)) {
+    if (latch && !isLatched(t.shows.id)) {
         latched_[id] = t.shows;   // the latch takes over this hold
         latchOrder_.push_back(id);
     } else {
@@ -113,10 +145,10 @@ void Performer::pointerMove(int id, Point p) {
     if (!key || !key->playable || key->id() == t.keyId) return;
     t.keyId = key->id();
 
-    const bool canGlide = config_.glide && t.note && holds_[t.note->id] == 1 && !latched_.count(key->note.id);
+    const bool canGlide = config_.glide && t.note && holds_[t.note->id] == 1 && !isLatched(key->note.id);
     if (canGlide) {
         sink_.glide(t.note->id, key->note.pitch);
-        t.shows = key->note.id;
+        t.shows = key->note;
         return;
     }
     if (t.note) {
@@ -292,9 +324,10 @@ std::vector<std::pair<int, std::uint16_t>> Performer::latchedNotes() const {
 }
 
 void Performer::latch(const Note& note, std::uint16_t velocity) {
-    if (latched_.count(note.id)) return;
+    if (isLatched(note.id)) return;
+    vacate(note.id);
     acquire(note, velocity);
-    latched_[note.id] = note.id;
+    latched_[note.id] = note;
     latchOrder_.push_back(note.id);
 }
 
@@ -310,13 +343,13 @@ void Performer::releaseAll() {
 bool Performer::isSounding(int id) const {
     for (const auto* m : {&touches_, &keys_})
         for (const auto& [pointer, t] : *m)
-            if (t.note && t.shows == id) return true;
+            if (t.note && t.shows.id == id) return true;
     return isLatched(id);
 }
 
 bool Performer::isLatched(int id) const {
     for (const auto& [held, shows] : latched_)
-        if (shows == id) return true;
+        if (shows.id == id) return true;
     return false;
 }
 

@@ -377,6 +377,7 @@ int main(int argc, char** argv) {
             framesToDraw = 3;
             got = SDL_PollEvent(&e);
         }
+        kedo::app::mac::checkTouches();   // its cancels are read next time round
         app->flush();   // notes out now, not after drawing
         if (framesToDraw == 0 && !app->animating()) continue;
         if (framesToDraw > 0) --framesToDraw;

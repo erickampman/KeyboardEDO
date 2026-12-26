@@ -132,7 +132,7 @@ private:
     struct Touch {
         Point start;
         std::optional<Note> note;  // what it struck; none after unlatching a key
-        int  shows = 0;            // the Note::id it sounds now (differs after a glide)
+        Note shows;                // the key's note it sounds now (differs after a glide)
         long keyId = -1;           // the key it is over, for Gliss
     };
 
@@ -151,6 +151,9 @@ private:
 
     void acquire(const Note& note, std::uint16_t velocity);
     void release(int id, bool letGo = false);   // letGo: NoteSink::letGo
+    // Frees `id` if its note has glided to another key: struck again there,
+    // under that key's own id, so the key it left can play.
+    void vacate(int id);
 
     NoteSink& sink_;
     const Layout* layout_ = nullptr;
@@ -159,7 +162,7 @@ private:
 
     std::map<int, Touch> touches_;       // by pointer id
     std::map<int, Touch> keys_;          // by computer key
-    std::map<int, int> latched_;         // Note::id -> the id it sounds as
+    std::map<int, Note> latched_;        // Note::id -> the key's note it sounds as
     std::map<int, int> holds_;           // Note::id -> touches, keys and latches holding it
     std::vector<int> latchOrder_;        // latched_'s keys, in the order latched
     std::map<int, std::uint16_t> velocities_;   // Note::id -> what it was struck with, while held

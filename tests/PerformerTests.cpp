@@ -1,6 +1,9 @@
 // Performer: pointers and keys in, NoteSink calls out.
 
 #include <cmath>
+#include <map>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -193,6 +196,108 @@ void testGlide() {
     CHECK(kedo::test::near(r.sink.glides[1], r.tuning.semitones(13)));
     r.sink.take();
     r.sink.glides.clear();
+}
+
+// A glided note is still named by the key it was struck on. That key pressed
+// by another finger plays, and lifting the first finger ends what it sounded.
+void testGlideThenStruckKeyAgain() {
+    Rig r;
+    PlayConfig c;
+    c.glide = true;
+    r.performer.setConfig(c);
+    r.performer.pointerDown(1, r.at(0, 0));
+    r.performer.pointerMove(1, r.at(1, 0));   // step 0's note, now at step 3
+    r.sink.take();
+    r.performer.pointerDown(2, r.at(0, 0));
+    CHECK((r.sink.take() == Log{"off 0", "on 3", "on 0"}));
+    CHECK(r.performer.isSounding(0) && r.performer.isSounding(3));
+    r.performer.pointerUp(1);
+    CHECK((r.sink.take() == Log{"off 3"}));
+    CHECK(r.performer.isSounding(0) && !r.performer.isSounding(3));
+    r.performer.pointerUp(2);
+    CHECK((r.sink.take() == Log{"off 0"}));
+}
+
+// Latched after a glide, the key shown lit is the one that lets it go, and the
+// key it was struck on plays.
+void testLatchedGlide() {
+    Rig r;
+    PlayConfig c;
+    c.glide = true;
+    r.performer.setConfig(c);
+    auto glideAndLatch = [&] {
+        r.performer.pointerDown(1, r.at(0, 0));
+        r.performer.pointerMove(1, r.at(1, 0));
+        r.performer.pointerUp(1, {.latch = true});
+        r.sink.take();
+    };
+    glideAndLatch();
+    CHECK(r.performer.isLatched(3) && !r.performer.isLatched(0));
+    r.performer.pointerDown(1, r.at(1, 0));
+    r.performer.pointerUp(1);
+    CHECK((r.sink.take() == Log{"off 0"}));
+    CHECK(!r.performer.hasLatched());
+
+    glideAndLatch();
+    r.performer.pointerDown(1, r.at(0, 0));
+    CHECK((r.sink.take() == Log{"off 0", "on 3", "on 0"}));
+    CHECK(r.performer.isLatched(3) && r.performer.isSounding(0));
+    r.performer.pointerUp(1);
+    CHECK((r.sink.take() == Log{"off 0"}));
+    r.performer.releaseAllLatched();
+    CHECK((r.sink.take() == Log{"off 3"}));
+}
+
+// Fingers at random, pressing, dragging and lifting, latching or not: what
+// sounds is always just the keys shown as sounding, and in the end nothing.
+void testRandomFingers() {
+    struct Sounding final : NoteSink {
+        std::map<int, double> on;   // by Note::id, the pitch
+        bool bad = false;
+        void noteOn(const Note& n, std::uint16_t) override { bad |= !on.emplace(n.id, n.pitch).second; }
+        void noteOff(int id) override { bad |= on.erase(id) != 1; }
+        void glide(int id, double pitch) override {
+            bad |= !on.count(id);
+            on[id] = pitch;
+        }
+        void pitchBend(std::optional<int>, double) override {}
+        void controller(std::optional<int>, int, double) override {}
+        void pressure(std::optional<int>, double) override {}
+    };
+    Rig keys;
+    std::mt19937 random(12);
+    auto pick = [&](int n) { return int(random() % unsigned(n)); };
+    int wrong = 0;
+    for (int run = 0; run < 400; ++run) {
+        Sounding sink;
+        Performer p(sink);
+        p.setLayout(keys.layout.get());
+        PlayConfig c;
+        c.glide = run % 2 == 0;
+        p.setConfig(c);
+        const bool latching = run % 4 >= 2;
+        auto check = [&] {
+            std::set<long> sounding, shown;
+            for (const auto& [id, pitch] : sink.on) sounding.insert(std::lround(pitch * 1000));
+            for (int step = 0; step < 100; ++step)
+                if (p.isSounding(step)) shown.insert(std::lround(keys.tuning.semitones(step) * 1000));
+            if (sink.bad || sounding != shown) ++wrong;
+        };
+        for (int i = 0; i < 200; ++i) {
+            const int finger = 1 + pick(5);
+            const Point at = keys.at(pick(4), 0);
+            switch (pick(4)) {
+            case 0: p.pointerDown(finger, at); break;
+            case 1: p.pointerUp(finger, {.latch = latching && pick(3) == 0}); break;
+            default: p.pointerMove(finger, at); break;
+            }
+            check();
+        }
+        for (int finger = 1; finger <= 5; ++finger) p.pointerUp(finger);
+        p.releaseAllLatched();
+        if (!sink.on.empty()) ++wrong;
+    }
+    CHECK(wrong == 0);
 }
 
 void testFixedPerNote() {
@@ -458,6 +563,9 @@ int main() {
     testLetGoLatched();
     testLatchedNotes();
     testGlide();
+    testGlideThenStruckKeyAgain();
+    testLatchedGlide();
+    testRandomFingers();
     testFixedPerNote();
     testFixedChannel();
     testMixedScopes();

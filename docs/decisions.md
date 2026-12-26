@@ -311,7 +311,10 @@ items in brackets):
 - Gliss with **glide** (a setting): the struck note keeps its number and its
   pitch moves to each key passed over, with registered per-note controller 3
   (Pitch 7.25), instead of a new note per key [3]. It lands on each key's
-  exact pitch; with **Slew** it slides there.
+  exact pitch; with **Slew** it slides there. The key a glided note was struck
+  on, pressed by another finger, plays (2026-12-25): the glided note is first
+  struck again under the id of the key it's on. Before, the second finger only
+  joined it, silently, and kept it on after the first lifted.
 - **Glide slew** (2026-11-23, the `Slew` setting, `glideTime` in the file):
   a glide slides from the note's pitch to the key reached at a steady rate,
   set as the seconds an octave takes (0, the default, is Off: it jumps, as
@@ -1223,7 +1226,15 @@ How it's set up:
   mouse (accepted 2026-11-17). Fingers macOS takes for a gesture of its own
   (three landing together, after about 260 ms) and fingers down when the
   window loses focus are cancelled, so no key stays held.
-  `KEDO_TOUCH_LOG=1` prints every touch on stderr.
+  Touches are told apart by identity with `isEqual:`, as NSTouch.h says, and
+  each gets an id of our own; one whose recognizer fails is cancelled then
+  (2026-12-25). macOS also has a press-and-hold recognizer of its own, for context
+  menus (`_NSContextMenuPressGestureRecognizer`): a finger still for about 0.7 s set it off, and ours then heard nothing more, lifts
+  included, so notes stuck on until the window lost focus. It now has to wait
+  for ours to fail, and `checkTouches()`, each time round the event loop,
+  cancels the fingers down if ours has been stopped anyway (2026-12-26).
+  `KEDO_TOUCH_LOG=1` prints every touch on stderr, with resets
+  and ends that match no finger down.
   Trackpad fingers (indirect touch devices) are ignored: they have no place
   on the screen. Wheel scrolls, Ctrl or Cmd with the wheel zooms, and a
   trackpad pinch zooms (SDL 3.4's pinch events). Lock stops both. A

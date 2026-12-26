@@ -27,10 +27,14 @@ inline constexpr SDL_TouchID kTouchID = 0x6b65646f746368ULL;   // "kedotch"
 
 #ifdef __APPLE__
 void attach(SDL_Window* window);
+// Each time round the event loop: cancels the fingers down if macOS has stopped
+// the recognizer without a word to it.
+void checkTouches();
 // Whether the last scroll's deltas were precise: a trackpad's, not a wheel's.
 bool lastScrollPrecise();
 #else
 inline void attach(SDL_Window*) {}
+inline void checkTouches() {}
 inline bool lastScrollPrecise() { return false; }
 #endif
 

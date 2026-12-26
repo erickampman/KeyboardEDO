@@ -594,6 +594,9 @@ void KeyboardApp::handleEvent(const SDL_Event& e) {
         const Point p{e.tfinger.x * w, e.tfinger.y * h};
         if (!inKeyboard(p)) break;
         const int id = nextPointer_++;
+        // Down already, its release never seen: that touch's note ends.
+        if (const auto old = pointers_.find(e.tfinger.fingerID); old != pointers_.end())
+            performer_.pointerCancel(old->second);
         pointers_[e.tfinger.fingerID] = id;
         performer_.pointerDown(id, viewport_.toLayout(p), modifiers());
         break;

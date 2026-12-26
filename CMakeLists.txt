@@ -208,6 +208,17 @@ if(KEDO_APP)
         # The app menu's About KeyboardEDO opens the app's own About (src/app/MacAbout.h).
         target_sources(keyboardedo PRIVATE src/app/MacAbout.mm)
         set_source_files_properties(src/app/MacAbout.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+        if(KEDO_TESTS)
+            # SDL's headers only: the test has its own SDL_PushEvent.
+            add_executable(MacTouchTests tests/MacTouchTests.mm src/app/MacTouch.mm)
+            set_source_files_properties(tests/MacTouchTests.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+            target_include_directories(MacTouchTests PRIVATE src src/app)
+            target_include_directories(MacTouchTests SYSTEM PRIVATE
+                $<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>)
+            target_compile_features(MacTouchTests PRIVATE cxx_std_20)
+            target_link_libraries(MacTouchTests PRIVATE kedo-warnings "-framework AppKit")
+            add_test(NAME MacTouchTests COMMAND MacTouchTests)
+        endif()
         target_link_libraries(keyboardedo PRIVATE "-framework AppKit")
         set(KEDO_MACOS_MINIMUM ${CMAKE_OSX_DEPLOYMENT_TARGET})
         configure_file(cmake/Info.plist.in ${CMAKE_CURRENT_BINARY_DIR}/Info.plist @ONLY)
