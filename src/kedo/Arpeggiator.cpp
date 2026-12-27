@@ -58,6 +58,7 @@ void Arpeggiator::setConfig(const ArpConfig& c) {
     // was pressed); on again, it plays them, and Clear (stop()) empties it.
     if (config_.enabled != old.enabled) {
         idle();
+        while (!direct_.empty()) endDirect(direct_.back().note.id);
         // Synced to a sender with a transport, it plays as that does;
         // otherwise as the preference says.
         stopped_ = synced() && transport_ ? !playing_ : startsStopped_;
@@ -65,6 +66,7 @@ void Arpeggiator::setConfig(const ArpConfig& c) {
         if (on() && !pool_.empty() && !stopped_) start();
         return;
     }
+    if (on() && config_.latchedOnly != old.latchedOnly) regroup();
     // Another clock: start again from it (synced, at the next step's clock).
     if (config_.sync != old.sync) {
         idle();
@@ -92,6 +94,12 @@ void Arpeggiator::setConfig(const ArpConfig& c) {
 
 Arpeggiator::Slot* Arpeggiator::slot(int id) {
     for (Slot& s : pool_)
+        if (s.note.id == id) return &s;
+    return nullptr;
+}
+
+Arpeggiator::Slot* Arpeggiator::direct(int id) {
+    for (Slot& s : direct_)
         if (s.note.id == id) return &s;
     return nullptr;
 }
@@ -247,9 +255,11 @@ void Arpeggiator::fire(double at, double grid) {
         index_ = 0;
     }
 
-    // A rest takes its step, and its octave copies theirs, in silence.
-    if (!s.rest) {
-        const Note out = step.octave == 0 ? s.note : octave_ ? octave_(s.note, step.octave) : octaveAbove(s.note, step.octave);
+    // A rest takes its step, and its octave copies theirs, in silence. So does
+    // a step on a note already playing straight through (latchedOnly): it
+    // sounds, and the step's note-off would end it under the finger.
+    const Note out = step.octave == 0 ? s.note : octave_ ? octave_(s.note, step.octave) : octaveAbove(s.note, step.octave);
+    if (!s.rest && !direct(out.id)) {
         out_.noteOn(out, velocityFor(s));
         reapply(s, out.id);
         active_ = Active{step.id, step.octave, out};
@@ -367,6 +377,10 @@ void Arpeggiator::noteOn(const Note& note, std::uint16_t velocity) {
         if (!s->pressed) remove(note.id);
         return;
     }
+    if (config_.latchedOnly && !latched_.count(note.id)) {
+        if (!direct(note.id)) playDirect(Slot{.note = note, .velocity = velocity});
+        return;
+    }
     pool_.push_back(Slot{.note = note, .velocity = velocity});
     rebuild();
     if (!running_ && !stopped_) start();
@@ -392,8 +406,66 @@ void Arpeggiator::keep(const Note& note, std::uint16_t velocity, bool rest) {
     if (on() && !running_ && !stopped_) start();
 }
 
+// --- Latched only ---------------------------------------------------------------------
+
+void Arpeggiator::playDirect(Slot s) {
+    if (active_ && active_->out.id == s.note.id) silence();   // a step was on it: the finger's now
+    out_.noteOn(s.note, s.velocity);
+    reapply(s, s.note.id);
+    direct_.push_back(std::move(s));
+}
+
+void Arpeggiator::endDirect(int id) {
+    std::erase_if(direct_, [&](const Slot& s) { return s.note.id == id; });
+    out_.noteOff(id);
+}
+
+void Arpeggiator::latched(int id, bool latch) {
+    if (latch) latched_.insert(id);
+    else latched_.erase(id);
+    if (!on() || !config_.latchedOnly) return;
+    if (latch) {
+        const Slot* d = direct(id);
+        if (!d) return;
+        const Slot s = *d;
+        endDirect(id);
+        pool_.push_back(s);
+        rebuild();
+        if (!running_ && !stopped_) start();
+    } else if (const Slot* p = slot(id); p && p->pressed) {
+        Slot s = *p;
+        s.rest = false;
+        remove(id);
+        playDirect(std::move(s));
+    }
+}
+
+void Arpeggiator::regroup() {
+    if (config_.latchedOnly) {
+        std::vector<Slot> out;
+        for (const Slot& s : pool_)
+            if (s.pressed && !latched_.count(s.note.id)) out.push_back(s);
+        for (Slot& s : out) {
+            s.rest = false;
+            remove(s.note.id);
+            playDirect(s);
+        }
+        return;
+    }
+    if (direct_.empty()) return;
+    const std::vector<Slot> in = direct_;
+    for (const Slot& s : in) {
+        endDirect(s.note.id);
+        pool_.push_back(s);
+    }
+    rebuild();
+    if (!running_ && !stopped_) start();
+}
+
 void Arpeggiator::noteOff(int id) {
+    latched_.erase(id);
     if (!on()) return out_.noteOff(id);
+    if (direct(id)) return endDirect(id);   // Hold keeps only what's in the pool
     Slot* s = slot(id);
     if (!s) return;
     if (config_.hold) {
@@ -404,7 +476,9 @@ void Arpeggiator::noteOff(int id) {
 }
 
 void Arpeggiator::letGo(int id) {
+    latched_.erase(id);
     if (!on()) return out_.noteOff(id);
+    if (direct(id)) return endDirect(id);
     if (slot(id)) remove(id);
 }
 
@@ -416,6 +490,10 @@ void Arpeggiator::remove(int id) {
 
 void Arpeggiator::glide(int id, double pitch) {
     if (!on()) return out_.glide(id, pitch);
+    if (Slot* d = direct(id)) {
+        d->note.pitch = pitch;
+        return out_.glide(id, pitch);
+    }
     Slot* s = slot(id);
     if (!s) return;
     s->note.pitch = pitch;
@@ -430,6 +508,10 @@ void Arpeggiator::glide(int id, double pitch) {
 // step while that sounds, and is kept for its next steps.
 void Arpeggiator::pitchBend(std::optional<int> id, double value) {
     if (!on() || !id) return out_.pitchBend(id, value);
+    if (Slot* d = direct(*id)) {
+        d->bend = value;
+        return out_.pitchBend(id, value);
+    }
     if (Slot* s = slot(*id)) {
         s->bend = value;
         if (active_ && active_->from == *id) out_.pitchBend(active_->out.id, value);
@@ -438,6 +520,10 @@ void Arpeggiator::pitchBend(std::optional<int> id, double value) {
 
 void Arpeggiator::controller(std::optional<int> id, int number, double value) {
     if (!on() || !id) return out_.controller(id, number, value);
+    if (Slot* d = direct(*id)) {
+        d->controllers[number] = value;
+        return out_.controller(id, number, value);
+    }
     if (Slot* s = slot(*id)) {
         s->controllers[number] = value;
         if (active_ && active_->from == *id) out_.controller(active_->out.id, number, value);
@@ -446,6 +532,10 @@ void Arpeggiator::controller(std::optional<int> id, int number, double value) {
 
 void Arpeggiator::pressure(std::optional<int> id, double value) {
     if (!on() || !id) return out_.pressure(id, value);
+    if (Slot* d = direct(*id)) {
+        d->pressure = value;
+        return out_.pressure(id, value);
+    }
     if (Slot* s = slot(*id)) {
         s->pressure = value;
         if (active_ && active_->from == *id) out_.pressure(active_->out.id, value);

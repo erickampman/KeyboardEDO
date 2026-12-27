@@ -781,6 +781,19 @@ As built (2026-10-15):
   black keys leave. The rest goes with the note: letting it go (striking it
   again, Clear, Hold off) ends it. Saved with the held notes, as a fourth
   element (`[id, velocity, latched, true]`).
+- **Latched only (2026-12-26, our own):** `ArpConfig::latchedOnly`, the
+  "Latched notes only" checkbox, saved per layout as `arpLatchedOnly` (off
+  by default). Only latched notes are in the pool; others pass straight
+  through, tracked in a list of their own (`direct_`). The Performer says
+  what's latched (`NoteSink::latched`), as a latch taking over a finger's
+  hold sends no note message. A note sounds straight while held, then ends
+  and joins the pool as it's latched; one restored latched never sounds
+  straight first. Hold keeps only what's in the pool: notes it already
+  kept stay, and latched ones stay when Latch is turned off. A step landing
+  on a note being played straight (an octave copy) is silent, so its
+  note-off can't cut the finger's note. Switched while playing, held notes
+  move to where they belong. Space stops only the steps. Tests:
+  ArpeggiatorTests (`latchedOnly*`).
 - Not done: Flex Data tempo, and latching a new chord on a fresh press.
   MIDI clock: below, "Following MIDI clock".
 

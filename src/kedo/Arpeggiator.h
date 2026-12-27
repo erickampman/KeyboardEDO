@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <set>
 #include <vector>
 
 #include "kedo/NoteSink.h"
@@ -67,6 +68,10 @@ struct ArpConfig {
     double      swing    = 0.5;     // 0.5..0.75
     double      slop     = 0;       // ms, 0..50
     ArpSync     sync     = ArpSync::Internal;
+    // Our own: only latched notes (Shift, or Latch) and those Hold already
+    // keeps are stepped through; the others play straight through, as if it
+    // were off, until they're latched.
+    bool        latchedOnly = false;
 
     // Seconds between steps.
     double stepLength() const;
@@ -172,6 +177,7 @@ public:
     void noteOn(const Note& note, std::uint16_t velocity) override;
     void noteOff(int id) override;
     void letGo(int id) override;   // out of the pool, Hold or not
+    void latched(int id, bool on) override;   // latchedOnly: into the pool, or out to play straight
     void glide(int id, double pitch) override;
     void pitchBend(std::optional<int> id, double value) override;
     void controller(std::optional<int> id, int number, double value) override;
@@ -206,6 +212,11 @@ private:
     void rebuild();
     void start();
     void remove(int id);
+    // latchedOnly: the notes playing straight through.
+    Slot* direct(int id);
+    void playDirect(Slot s);     // sounds it, and keeps track of it
+    void endDirect(int id);
+    void regroup();              // latchedOnly changed: each note to where it belongs now
     void fire(double at, double grid);
     void schedule();
     void silence();
@@ -220,6 +231,8 @@ private:
     std::mt19937 random_;
 
     std::vector<Slot> pool_;        // in the order played
+    std::vector<Slot> direct_;      // latchedOnly: held but not latched, sounding past the pool
+    std::set<int> latched_;         // Note::ids latched, whatever the mode
     std::vector<Step> sequence_;    // the pattern, octaves included
     std::size_t index_ = 0;         // the next step
     std::optional<Step> played_;    // the last one

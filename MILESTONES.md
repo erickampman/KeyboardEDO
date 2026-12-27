@@ -66,6 +66,7 @@
 ## M10: Later
 - [ ] Network MIDI 2.0 through uw-core M8 (netmidi2): send to a network peer; switch to MIDI 1.0 when a peer asks (end held notes, resend the bend-range setup; non-12 layouts round to the nearest note, and the status line says so)
 - [x] Arpeggiator follows MIDI clock: Sync per layout, "KeyboardEDO Clock In" port and a chosen source; steps on clocks, Start/Stop/Continue/Song Position (docs/decisions.md, "Following MIDI clock"; with StageHand's clock out). Checked by hand on Linux and the Mac (2026-12-18), with Space starts and stops, Reset keys and the custom layout changes
+- [x] Arpeggiator: Latched notes only, a checkbox per layout; other notes play straight through (docs/decisions.md, "Arpeggiator") (2026-12-26)
 - [ ] Tuning as Property Exchange resource; arpeggiator tempo from Flex Data
 - [ ] Continuous glide between keys
 - [ ] Pressure from Force Touch and pen tablets

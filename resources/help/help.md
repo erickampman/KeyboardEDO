@@ -49,7 +49,7 @@ The line under the toolbar sums up what's playing: the EDO, the origin note, the
 - **Badge**: the protocol notes are sent in.
 - **Antenna**: where notes go ([MIDI Output](#midi)).
 - **Lock**: turns off scrolling and zooming, so a stray swipe can't move the keyboard. Keys still play.
-- **Latch**: released notes keep sounding until you turn Latch off or strike them again. Holding Shift while you play latches too.
+- **Latch**: released notes keep sounding until you turn Latch off or strike them again. Holding Shift while you play latches too. With the arpeggiator on, latched notes stay in its pattern; it can play [those alone](#arpeggiator), leaving the rest of the keyboard to play over them.
 - **Arpeggiator**: on or off ([Arpeggiator](#arpeggiator)).
 - **Panic**: All Notes Off.
 - **Monitor**: the MIDI monitor under the keyboard, a list of every MIDI message sent, as UMP. **Clear** empties it; **Follow** keeps the newest in view.
@@ -201,7 +201,7 @@ The knob assignments are saved with the document. Their positions aren't: nothin
 
 ::: {.callout .callout-note .card}
 ## Arpeggiator {#arpeggiator}
-The arpeggiator steps through the notes you hold, one at a time, and puts a pink dot on the key it's playing. Its controls are in the performance bar, in both modes; **On**, or the toolbar's Arpeggiator button, turns it on and off.
+The arpeggiator steps through the notes you hold (or only those you latch), one at a time, and puts a pink dot on the key it's playing. Its controls are in the performance bar, in both modes; **On**, or the toolbar's Arpeggiator button, turns it on and off.
 - **Pattern**: Up, Down, Up-Down, Down-Up, As Played, or Random.
 - **Division**: a step's length, from a whole note (1/1) to 1/32, with triplets (1/2T to 1/16T).
 - **Tempo**: 1 to 999 beats per minute. Following MIDI clock, it shows the clock's tempo instead.
@@ -212,6 +212,7 @@ The arpeggiator steps through the notes you hold, one at a time, and puts a pink
 - **Slop**: each step early or late at random, by up to 0 to 50 ms (never more than a quarter of a step).
 - **Velocity**: **As played**, **Fixed** at a velocity you set with the knob beside it, or **Random**.
 - **Hold**: released notes keep playing, and new ones add to them; click one again to let it go. Turning the arpeggiator off keeps them, silent, to play again when it's back on, and they're still there the next time KeyboardEDO starts. **Clear** lets go of them, and of notes latched with Shift or Latch; so do All Notes Off, Escape, and turning Hold off.
+- **Latched notes only** (off at first): the arpeggiator steps through only the notes you latch, with Shift or the toolbar's Latch, and any Hold already keeps. Everything else plays as usual, so you can play a melody over a latched pattern. A note sounds normally while you hold it, and joins the pattern when you let go of it with Shift held or Latch on; click it again to let it go. Hold keeps only notes from the pattern. To try it: turn on **On** and **Latched notes only**, Shift-click a chord, then play over it. The line under the toolbar says "latched only".
 - **Space starts and stops** (off at first): tick it to make Space the arpeggiator's start button. Turned on, the arpeggiator then waits, silent, until you press Space, and the line across the top says "stopped"; notes you play meanwhile join it without sounding, so you can set up a chord with Hold. Space starts the pattern from its first step, at once, so you can start it on the beat, and Space again stops it, keeping its notes. This setting is KeyboardEDO's, not the layout's.
 - **Rests**: right-click a note the arpeggiator is playing, or press Alt (Option on the Mac) with its computer key, and it becomes a rest: its steps keep their time but play nothing, and an orange slash crosses its key. Do it again to hear it once more. Letting go of the note ends its rest.
 

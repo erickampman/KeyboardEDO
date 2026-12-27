@@ -58,6 +58,7 @@ std::string synopsis(const LayoutSetup& d, const LiveState& live) {
                           (a.sync == ArpSync::MidiClock ? std::string("MIDI clock") : std::string(bpm) + " bpm");
         if (a.octaves > 1) arp += " " + std::to_string(a.octaves) + " oct";
         if (a.hold) arp += " hold";
+        if (a.latchedOnly) arp += " latched only";
         if (live.arpStopped) arp += " stopped";
         parts.push_back(arp);
     }

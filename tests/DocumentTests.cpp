@@ -62,6 +62,7 @@ void testOpensKeyEdo() {
     // "Internal" in KeyEDO's, is ours too (MIDI clock).
     CHECK(d->arp.enabled && d->arp.pattern == ArpPattern::DownUp && d->arp.division == ArpDivision::Sixteenth);
     CHECK(d->arp.bpm == 120 && d->arp.gate == 0.5 && d->arp.octaves == 1 && !d->arp.hold);
+    CHECK(!d->arp.latchedOnly);
     CHECK(d->arp.velocity == ArpVelocity::AsPlayed);
     CHECK(!d->extras.count("arpPattern") && !d->extras.count("arpRateSource") && d->arp.sync == ArpSync::Internal);
 }
@@ -108,7 +109,8 @@ void testRoundTrip() {
     d.locked = true;
     d.arp = {.enabled = true, .pattern = ArpPattern::Random, .division = ArpDivision::EighthTriplet,
              .bpm = 96.5, .gate = 0.8, .octaves = 3, .velocity = ArpVelocity::Fixed, .fixedVelocity = 90,
-             .hold = true, .swing = 0.6, .slop = 12, .sync = ArpSync::MidiClock};
+             .hold = true, .swing = 0.6, .slop = 12, .sync = ArpSync::MidiClock,
+             .latchedOnly = true};
     d.extras["hoverExpressionEnabled"] = "true";
     const auto back = parseLayoutSetup(writeLayoutSetup(d));
     CHECK(back.has_value());

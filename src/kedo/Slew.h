@@ -42,6 +42,7 @@ public:
     void noteOn(const Note& note, std::uint16_t velocity) override;
     void noteOff(int id) override;
     void letGo(int id) override;
+    void latched(int id, bool on) override { out_.latched(id, on); }
     void glide(int id, double pitch) override;
     void pitchBend(std::optional<int> id, double value) override { out_.pitchBend(id, value); }
     void controller(std::optional<int> id, int number, double value) override {

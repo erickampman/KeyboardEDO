@@ -5,6 +5,12 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+### Added
+
+- **Latched notes only**, in the arpeggiator's settings: it steps through only the notes you latch
+  (Shift, or Latch), and the others play as usual, so you can play over a latched pattern. Saved with
+  each layout.
+
 ### Fixed
 
 - **Notes stuck on, and keys that didn't sound,** when playing with several fingers and Glide on. A

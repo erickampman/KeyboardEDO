@@ -248,7 +248,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
     read(j, "midiDestinationName", d.destination);
 
     // Arpeggiator: KeyEDO's fields and names ("Up-Down", "1/8T"), and our
-    // fixed velocity, swing and slop.
+    // fixed velocity, swing, slop and latched only.
     read(j, "arpIsEnabled", d.arp.enabled);
     read(j, "arpBpm", d.arp.bpm);
     d.arp.bpm = std::clamp(d.arp.bpm, 1.0, 999.0);
@@ -257,6 +257,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
     read(j, "arpOctaveSpan", d.arp.octaves);
     d.arp.octaves = std::clamp(d.arp.octaves, 1, 4);
     read(j, "arpHold", d.arp.hold);
+    read(j, "arpLatchedOnly", d.arp.latchedOnly);
     read(j, "arpFixedVelocity", d.arp.fixedVelocity);
     d.arp.fixedVelocity = std::clamp(d.arp.fixedVelocity, 1, 127);
     read(j, "arpSwing", d.arp.swing);
@@ -283,6 +284,7 @@ std::optional<LayoutSetup> parseLayoutSetup(const std::string& text, std::string
         "perNoteBendRange", "midiDestinationName", "midi1Expression", "mpe", "customKeys", "customFrom",
         "arpIsEnabled", "arpBpm", "arpGate", "arpOctaveSpan", "arpHold", "arpFixedVelocity", "arpPattern",
         "arpDivision", "arpVelocitySource", "arpSwing", "arpSlop", "arpRateSource",
+        "arpLatchedOnly",
     };
     for (const auto& [key, value] : j.items())
         if (!known.count(key)) d.extras[key] = value.dump();
@@ -344,6 +346,7 @@ std::string writeLayoutSetup(const LayoutSetup& d) {
     j["arpDivision"] = arpDivisionName(d.arp.division);
     j["arpGate"] = d.arp.gate;
     j["arpHold"] = d.arp.hold;
+    j["arpLatchedOnly"] = d.arp.latchedOnly;
     j["arpOctaveSpan"] = d.arp.octaves;
     j["arpPattern"] = arpPatternName(d.arp.pattern);
     j["arpVelocitySource"] = arpVelocityName(d.arp.velocity);

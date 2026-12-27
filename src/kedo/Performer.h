@@ -151,6 +151,8 @@ private:
 
     void acquire(const Note& note, std::uint16_t velocity);
     void release(int id, bool letGo = false);   // letGo: NoteSink::letGo
+    // A latch's hold on `id`, already out of latched_, let go.
+    void unlatch(int id, bool letGo);
     // Frees `id` if its note has glided to another key: struck again there,
     // under that key's own id, so the key it left can play.
     void vacate(int id);

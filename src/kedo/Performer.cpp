@@ -43,6 +43,11 @@ void Performer::release(int id, bool letGo) {
     }
 }
 
+void Performer::unlatch(int id, bool letGo) {
+    if (const auto it = holds_.find(id); it != holds_.end() && it->second > 1) sink_.latched(id, false);
+    release(id, letGo);
+}
+
 // A glide keeps the note's id (and MIDI 2.0 note number), so the key it was
 // struck on can't play while it sounds elsewhere: pressed by another finger, it
 // would only join the glided note, silently, and keep it on after its own finger
@@ -67,6 +72,7 @@ void Performer::vacate(int id) {
         std::replace(latchOrder_.begin(), latchOrder_.end(), id, to.id);
         release(id, true);
         vacate(to.id);
+        sink_.latched(to.id, true);
         acquire(to, velocity);
     }
 }
@@ -91,7 +97,7 @@ void Performer::strike(Touch& t, const Note& note, std::uint16_t velocity) {
         const int held = id;
         latched_.erase(held);
         std::erase(latchOrder_, held);
-        release(held, true);
+        unlatch(held, true);
         t.note.reset();
         return;
     }
@@ -112,6 +118,7 @@ void Performer::finish(Touch& t, bool latch) {
     if (latch && !isLatched(t.shows.id)) {
         latched_[id] = t.shows;   // the latch takes over this hold
         latchOrder_.push_back(id);
+        sink_.latched(id, true);
     } else {
         release(id);
     }
@@ -311,7 +318,7 @@ void Performer::keyUp(int key, Modifiers mods) {
 
 void Performer::releaseAllLatched(bool letGo) {
     latched_.clear();
-    for (const int id : std::exchange(latchOrder_, {})) release(id, letGo);
+    for (const int id : std::exchange(latchOrder_, {})) unlatch(id, letGo);
 }
 
 std::vector<std::pair<int, std::uint16_t>> Performer::latchedNotes() const {
@@ -326,6 +333,7 @@ std::vector<std::pair<int, std::uint16_t>> Performer::latchedNotes() const {
 void Performer::latch(const Note& note, std::uint16_t velocity) {
     if (isLatched(note.id)) return;
     vacate(note.id);
+    sink_.latched(note.id, true);
     acquire(note, velocity);
     latched_[note.id] = note;
     latchOrder_.push_back(note.id);

@@ -2570,7 +2570,7 @@ void KeyboardApp::drawKnobAssignment(int index) {
 
 // The arpeggiator's settings, in Play mode too: pattern, division and tempo
 // are changed while playing (decisions.md, "Arpeggiator"). A section in a
-// pressed key's pink: on and hold, two dropdowns, knobs for tempo, gate and
+// pressed key's pink: on, hold and latched only, two dropdowns, knobs for tempo, gate and
 // octaves, swing and slop, and the velocity.
 void KeyboardApp::drawArpeggiator() {
     static const char* const kPatterns[] = {"Up", "Down", "Up-Down", "Down-Up", "As Played", "Random"};
@@ -2606,6 +2606,9 @@ void KeyboardApp::drawArpeggiator() {
     }
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("Let go of the notes Hold keeps, those latched, and those set aside while it's off");
+    ImGui::Checkbox("Latched notes only", &a.latchedOnly);
+    ImGui::SetItemTooltip("Step through latched notes only (Shift, or the toolbar's Latch), and those Hold\n"
+                          "already keeps; play others over them as usual");
     if (ImGui::Checkbox("Space starts and stops", &prefs_.spaceStopsArp)) {
         // From the next time it's turned on; it plays on now, and a stopped
         // one starts when the box is cleared, as nothing else could start it.

@@ -220,6 +220,7 @@ private:
         }
         void noteOff(int id) override { out.noteOff(id); }
         void letGo(int id) override { out.letGo(id); }
+        void latched(int id, bool on) override { out.latched(id, on); }
         void glide(int id, double pitch) override { out.glide(id, pitch); }
         void pitchBend(std::optional<int> id, double v) override { out.pitchBend(id, v); }
         void controller(std::optional<int> id, int n, double v) override { out.controller(id, n, v); }

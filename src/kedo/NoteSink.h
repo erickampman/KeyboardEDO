@@ -20,6 +20,11 @@ public:
     // A note let go on purpose (a latched note struck again): ended even
     // where a release would be kept, as the arpeggiator's Hold keeps one.
     virtual void letGo(int id) { noteOff(id); }
+    // Whether a latch holds note `id`, for the arpeggiator's Latched only.
+    // On: as a held note is latched, or just before the noteOn of one struck
+    // latched. Off: its latch went while a finger or key still holds it (a
+    // latched note's noteOff or letGo ends its latch too). Outputs ignore it.
+    virtual void latched(int id, bool on) { (void)id, (void)on; }
 
     // The sounding note `id` now has pitch `pitch` (semitones above MIDI
     // note 0), without being struck again.

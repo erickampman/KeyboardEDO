@@ -786,6 +786,121 @@ void clockIgnoredInternal() {
     CHECK(!r.arp.running() && r.arp.waitingForClock());
 }
 
+// Latched only, played through the Performer with computer keys.
+struct LatchedRig : Rig {
+    Performer p{arp};
+    LatchedRig(ArpConfig c = {.enabled = true, .latchedOnly = true}) : Rig(c) {}
+    std::vector<std::string> take() {
+        std::vector<std::string> l;
+        for (const auto& c : out.calls) l.push_back(c.what + " " + std::to_string(c.id));
+        out.calls.clear();
+        return l;
+    }
+};
+using Log = std::vector<std::string>;
+
+void latchedOnly() {
+    LatchedRig r;
+    // Not latched: straight through, with no steps, Hold or not.
+    r.p.keyDown(1, note(1, 60));
+    r.run(0.5);
+    CHECK((r.take() == Log{"on 1"}) && !r.arp.inPool(1) && !r.arp.running());
+    r.p.keyUp(1);
+    CHECK((r.take() == Log{"off 1"}));
+    // Let go with Shift: it ends, and is stepped through.
+    r.p.keyDown(1, note(1, 60));
+    r.p.keyUp(1, {.latch = true});
+    CHECK((r.take() == Log{"on 1", "off 1", "on 1"}) && r.arp.inPool(1));
+    // Another over it plays through, its expression too, and joins no pattern.
+    r.p.keyDown(2, note(2, 64));
+    r.arp.pitchBend(2, 0.5);
+    CHECK((r.take() == Log{"on 2", "bend 2"}));
+    r.run(0.25);
+    CHECK((r.take() == Log{"off 1", "on 1", "off 1", "on 1"}));
+    r.p.keyUp(2);
+    CHECK((r.take() == Log{"off 2"}));
+    // Striking the latched one lets it go.
+    r.p.keyDown(1, note(1, 60));
+    CHECK((r.take() == Log{"off 1"}) && !r.arp.running());
+    r.p.keyUp(1);
+    // Latched as a session restores it: no sound of its own first.
+    r.p.latch(note(3, 67), 0xFFFF);
+    CHECK((r.take() == Log{"on 3"}) && r.arp.inPool(3));
+}
+
+// Hold keeps latched notes, not those played over them.
+void latchedOnlyHold() {
+    LatchedRig r({.enabled = true, .hold = true, .latchedOnly = true});
+    r.p.latch(note(1, 60), 0xFFFF);
+    r.p.keyDown(2, note(2, 64));
+    r.p.keyUp(2);
+    CHECK(!r.arp.inPool(2));
+    r.p.releaseAllLatched();
+    CHECK(r.arp.heldByHold(1) && r.arp.running());
+}
+
+// A latched note another key still holds: once unlatched it plays on straight.
+void latchedOnlyStillHeld() {
+    LatchedRig r;
+    r.p.keyDown(1, note(1, 60));
+    r.p.keyDown(2, note(1, 60));
+    r.p.keyUp(1, {.latch = true});
+    CHECK(r.arp.inPool(1));
+    r.take();
+    r.p.releaseAllLatched();
+    CHECK((r.take() == Log{"off 1", "on 1"}) && !r.arp.inPool(1));
+    r.p.keyUp(2);
+    CHECK((r.take() == Log{"off 1"}));
+}
+
+// Steps on a note being played (an octave copy) leave it to the finger.
+void latchedOnlySameNote() {
+    LatchedRig r({.enabled = true, .octaves = 2, .latchedOnly = true});
+    r.arp.setOctaveFinder([](const Note& n, int octaves) { return note(n.id + 12 * octaves, n.pitch + 12 * octaves); });
+    r.p.latch(note(1, 60), 0xFFFF);
+    r.run(0.13);   // the copy sounds
+    CHECK(r.arp.sounding(13));
+    r.take();
+    r.p.keyDown(1, note(13, 72));
+    CHECK((r.take() == Log{"off 13", "on 13"}));
+    r.run(1);
+    for (const auto& c : r.out.calls) CHECK(c.id == 1);
+    CHECK(r.out.count("on") == 4);
+    r.take();
+    r.p.keyUp(1);
+    CHECK(r.take().front() == "off 13");
+}
+
+// Changed while playing, on or off: what's held goes where it belongs.
+void latchedOnlySwitched() {
+    LatchedRig r({.enabled = true});
+    r.p.latch(note(1, 60), 0xFFFF);
+    r.p.keyDown(2, note(2, 64));
+    CHECK(r.arp.inPool(1) && r.arp.inPool(2));
+    r.run(0.1);
+    r.take();
+    r.arp.setConfig({.enabled = true, .latchedOnly = true});
+    CHECK(r.arp.inPool(1) && !r.arp.inPool(2) && (r.take() == Log{"on 2"}));
+    r.arp.setConfig({.enabled = true});
+    CHECK(r.arp.inPool(1) && r.arp.inPool(2) && (r.take() == Log{"off 2"}));
+    // Turned off, nothing is left on.
+    r.arp.setConfig({.enabled = true, .latchedOnly = true});
+    r.take();
+    r.arp.setConfig({.enabled = false, .latchedOnly = true});
+    CHECK((r.take() == Log{"off 2"}));
+}
+
+// Stopped (Space), notes that aren't latched still play.
+void latchedOnlyStopped() {
+    LatchedRig r;
+    r.p.latch(note(1, 60), 0xFFFF);
+    r.arp.setStopped(true);
+    r.take();
+    r.p.keyDown(2, note(2, 64));
+    r.p.keyUp(2);
+    CHECK((r.take() == Log{"on 2", "off 2"}));
+}
+
 int main() {
     off();
     timing();
@@ -815,5 +930,11 @@ int main() {
     clockIgnoredInternal();
     clockSpaceAndTransport();
     clockTransportOnTurningOn();
+    latchedOnly();
+    latchedOnlyHold();
+    latchedOnlyStillHeld();
+    latchedOnlySameNote();
+    latchedOnlySwitched();
+    latchedOnlyStopped();
     return test::finish("Arpeggiator");
 }
