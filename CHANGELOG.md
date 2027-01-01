@@ -5,6 +5,8 @@ All notable changes to KeyboardEDO. Versions follow the git tags; the format is
 
 ## [Unreleased]
 
+## [0.9.6] - 2027-01-01
+
 ### Added
 
 - **Latched notes only**, in the arpeggiator's settings: it steps through only the notes you latch
